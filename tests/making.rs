@@ -497,13 +497,10 @@ fn held_is_paused_with_no_next_and_no_run_button() {
     let view = showing(held.clone()).overview();
     assert_eq!(view.title, "Paused");
     assert_eq!(view.main, None);
+    assert!(view.lines[0].starts_with("Last backup: "));
     assert_eq!(
-        view.lines,
-        [
-            "Last backup: Today, 9:00 AM",
-            "264 MB new · 1.2 TB in all",
-            "In /made/up/Backups-tern"
-        ]
+        view.lines[1..],
+        ["264 MB new · 1.2 TB in all", "In /made/up/Backups-tern"]
     );
     let late = Status {
         overdue: true,

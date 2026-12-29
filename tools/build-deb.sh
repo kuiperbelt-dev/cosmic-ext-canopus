@@ -17,6 +17,8 @@ limit=26214400
 if [ "${1:-}" = borg ]; then
     scripts/own-borg.sh fetch
     $SUDO pip install --break-system-packages --no-deps .own-borg/borgbackup-*.tar.gz
+    # Where a package has it, and where a server's plain PATH finds it.
+    $SUDO ln -sf "$(command -v borg)" /usr/bin/borg
     borg --version
     exit 0
 fi
