@@ -60,12 +60,15 @@ impl Fixture {
             .ancestors()
             .find(|p| p.ends_with("deps"))
             .unwrap_or(exe.parent().unwrap());
-        let master = build.join(EDITION);
-        let lock = File::create(build.join(format!("{EDITION}.lock"))).unwrap();
+        // Borg writes the computer's name into each backup, and a build folder can come from another computer.
+        let host = fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
+        let edition = format!("{EDITION}-{}", host.trim());
+        let master = build.join(&edition);
+        let lock = File::create(build.join(format!("{edition}.lock"))).unwrap();
         // SAFETY: the descriptor is open for as long as `lock` lives.
         assert_eq!(unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) }, 0);
         if !master.exists() {
-            let half = build.join(format!("{EDITION}.part"));
+            let half = build.join(format!("{edition}.part"));
             if half.exists() {
                 fs::remove_dir_all(&half).unwrap();
             }

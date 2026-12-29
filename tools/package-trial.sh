@@ -16,7 +16,8 @@ shift 2
 bins=$(realpath "${BINS:-target/debug}")
 
 # One case makes a container of its own in there, and one mounts folders.
-docker run --rm -i --cpus 8 --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
+cpus=$(nproc)
+docker run --rm -i --cpus $((cpus < 8 ? cpus : 8)) --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
     --security-opt seccomp=unconfined --security-opt systempaths=unconfined \
     -e OLD="${WITH_OLD_BORG:-}" -e GROUPS_TO_RUN="${*:-main folders places full}" \
     -v "$deb":/package.deb:ro -v "$PWD/tools":/top/tools:ro -v "$bins":/bins:ro "$image" bash -euo pipefail <<'IN'
