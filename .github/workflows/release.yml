@@ -14,6 +14,28 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # On a machine of its own: the tests and the package together do not fit on one.
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install system packages
+        run: tools/build-deb.sh deps
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: BorgBackup for the tests
+        run: tools/build-deb.sh borg
+
+      # Some tests mount a disk in namespaces of their own, which 24.04 does not let an ordinary program make.
+      - name: Allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # No compositor and no session bus here: nothing may depend on either.
+      - name: Tests
+        run: env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS cargo test --locked --release --workspace --no-fail-fast
+
   build:
     # The package brings its own BorgBackup only when built on Ubuntu 24.04, and links against the oldest glibc it is
     # installed on.
@@ -34,17 +56,6 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
-      - name: BorgBackup for the tests
-        run: tools/build-deb.sh borg
-
-      # Some tests mount a disk in namespaces of their own, which 24.04 does not let an ordinary program make.
-      - name: Allow user namespaces
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-
-      # No compositor and no session bus here: nothing may depend on either.
-      - name: Tests
-        run: env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS cargo test --locked --release --workspace --no-fail-fast
-
       - name: Third-party licenses are current and compatible
         run: scripts/gen-third-party.py --check
 
@@ -58,7 +69,9 @@ jobs:
 
       # The trials make and read back backups with what was installed.
       - name: Programs for the package trials
-        run: cargo build --locked -p backups-fixture -p backups-cli --bin make-fixture --bin backups
+        run: |
+          rm -rf target
+          cargo build --locked -p backups-fixture -p backups-cli --bin make-fixture --bin backups
 
       - name: Install, back up, restore and remove on Ubuntu 24.04
         run: WITH_OLD_BORG=1 tools/package-trial.sh dist/*.deb ubuntu:24.04
@@ -78,7 +91,7 @@ jobs:
           path: dist/*
 
   publish:
-    needs: build
+    needs: [test, build]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
