@@ -43,7 +43,7 @@ jobs:
 
       # No compositor and no session bus here: nothing may depend on either.
       - name: Tests
-        run: env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS cargo test --locked --release --workspace
+        run: env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS cargo test --locked --release --workspace --no-fail-fast
 
       - name: Third-party licenses are current and compatible
         run: scripts/gen-third-party.py --check

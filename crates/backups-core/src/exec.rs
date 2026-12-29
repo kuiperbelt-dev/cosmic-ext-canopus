@@ -822,6 +822,20 @@ pub fn thumbnail(
         .is_ok_and(|end| end.status.success())
 }
 
+/// Whether `fusermount3` can take away a folder of ours when its process is killed. It can since 3.15; asked for it, an
+/// older one, such as the 3.14 of Ubuntu 24.04, is refused.
+pub fn unmounts_after_a_kill() -> bool {
+    let mut c = Command::new("fusermount3");
+    c.arg("-V").stdin(Stdio::null()).stderr(Stdio::null());
+    let Ok(out) = c.output() else { return false };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let Some((_, version)) = text.split_once("version:") else {
+        return false;
+    };
+    let mut parts = version.trim().split('.').map_while(|n| n.parse().ok());
+    (parts.next(), parts.next()) >= (Some(3u32), Some(15u32))
+}
+
 /// Takes away a file system of this app whose process was killed, so that its folder can be used again.
 pub fn unmount(point: &Path) {
     let mut c = Command::new("fusermount3");

@@ -232,10 +232,12 @@ pub fn serve(options: Options, session: Session) -> Result<Served> {
         // COSMIC Files goes by the kind of a mount alone: in one it takes for a local disk it reads every picture for a
         // thumbnail, and that comes from the repository. `fuse.rclone` is one of the kinds it takes for remote.
         MountOption::Subtype("rclone".into()),
-        // Asks fusermount3 to unmount when this process is killed. It may not: every access fails at once then, until
-        // the window starts again or the folders are asked for again.
-        MountOption::AutoUnmount,
     ];
+    // Asks fusermount3 to unmount when this process is killed. Where it does not, every access fails at once then, until
+    // the window starts again or the folders are asked for again.
+    if exec::unmounts_after_a_kill() {
+        config.mount_options.push(MountOption::AutoUnmount);
+    }
     config.acl = SessionACL::Owner;
     config.n_threads = Some(LOOPS);
     let session = fuser::Session::new(fs, &point, &config)?.spawn()?;
