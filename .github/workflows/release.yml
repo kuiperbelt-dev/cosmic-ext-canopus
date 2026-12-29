@@ -73,6 +73,10 @@ jobs:
           rm -rf target
           cargo build --locked -p backups-fixture -p backups-cli --bin make-fixture --bin backups
 
+      # One case of the trials makes a container of its own.
+      - name: Allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Install, back up, restore and remove on Ubuntu 24.04
         run: WITH_OLD_BORG=1 tools/package-trial.sh dist/*.deb ubuntu:24.04
 
