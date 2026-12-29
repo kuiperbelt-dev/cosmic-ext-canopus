@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<component type="desktop-application">
+  <id>dev.kuiperbelt.Canopus</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>Canopus</name>
+  <summary>Automatic backup of your files, and an easy way back</summary>
+
+  <developer id="io.github.prestonbrown">
+    <name>Preston Brown</name>
+  </developer>
+
+  <description>
+    <p>
+      Your files, backed up by themselves to a USB disk or a server. When something is gone or changed, go back to how
+      it was. If you know Time Machine from a Mac, it works much like that.
+    </p>
+    <p>
+      Look through any folder as it was, see the earlier versions of a file, and put back what you pick. It is built on
+      BorgBackup, so the backups are encrypted and each one only takes the room of what changed.
+    </p>
+    <ul>
+      <li>Backups every hour, day or week, or when you ask</li>
+      <li>A recovery key for when the computer is lost</li>
+      <li>Search all backups, and undo a restore</li>
+      <li>Bring your files to a new computer</li>
+      <li>Take over from Vorta</li>
+    </ul>
+  </description>
+
+  <keywords>
+    <keyword>backup</keyword>
+    <keyword>restore</keyword>
+    <keyword>versions</keyword>
+    <keyword>borg</keyword>
+  </keywords>
+
+  <launchable type="desktop-id">dev.kuiperbelt.Canopus.desktop</launchable>
+
+  <url type="homepage">https://github.com/kuiperbelt-dev/cosmic-ext-canopus</url>
+  <url type="bugtracker">https://github.com/kuiperbelt-dev/cosmic-ext-canopus/issues</url>
+  <url type="vcs-browser">https://github.com/kuiperbelt-dev/cosmic-ext-canopus</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-canopus/main/docs/images/past.png</image>
+      <caption>A folder as it was in an earlier backup</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-canopus/main/docs/images/overview.png</image>
+      <caption>When the last backup was made and when the next one is</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-canopus/main/docs/images/versions.png</image>
+      <caption>The earlier versions of one file</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-canopus/main/docs/images/history.png</image>
+      <caption>The backups of a folder behind each other</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-canopus/main/docs/images/restore.png</image>
+      <caption>Putting back a file that exists already</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-canopus/main/docs/images/first.png</image>
+      <caption>Choosing where the backups go</caption>
+    </screenshot>
+  </screenshots>
+
+  <content_rating type="oars-1.1"/>
+
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+
+  <provides>
+    <binary>cosmic-ext-canopus</binary>
+    <binary>cosmic-ext-canopus-applet</binary>
+    <binary>cosmic-ext-canopus-run</binary>
+  </provides>
+
+  <releases>
+    <release version="0.1.0" date="2026-12-29">
+      <description>
+        <p>First version. Back up on a schedule with BorgBackup, see folders as they were, and restore files with Undo.</p>
+      </description>
+    </release>
+  </releases>
+</component>

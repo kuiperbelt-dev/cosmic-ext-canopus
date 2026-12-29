@@ -1,0 +1,11 @@
+# The BorgBackup for Ubuntu 24.04 is an environment of its own. Its interpreter is a link to that system's Python 3.12,
+# and its bytecode is in the package: with other versions of Python the folder is not used.
+cosmic-ext-canopus: package-installs-python-pycache-dir [usr/lib/cosmic-ext-canopus/borg/*]
+cosmic-ext-canopus: wrong-path-for-interpreter /usr/lib/cosmic-ext-canopus/borg/bin/python3 != /usr/bin/python3 [usr/lib/cosmic-ext-canopus/borg/bin/borg]
+# The panel lists applets by the category COSMIC.
+cosmic-ext-canopus: desktop-entry-invalid-category COSMIC [usr/share/applications/dev.kuiperbelt.Canopus.Applet.desktop]
+cosmic-ext-canopus: desktop-entry-lacks-main-category [usr/share/applications/dev.kuiperbelt.Canopus.Applet.desktop]
+# The panel, the timer and the window start these three. A person starts the app, which has its page.
+cosmic-ext-canopus: no-manual-page [usr/bin/cosmic-ext-canopus-applet]
+cosmic-ext-canopus: no-manual-page [usr/bin/cosmic-ext-canopus-browse]
+cosmic-ext-canopus: no-manual-page [usr/bin/cosmic-ext-canopus-run]

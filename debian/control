@@ -1,0 +1,35 @@
+Source: cosmic-ext-canopus
+Section: utils
+Priority: optional
+Maintainer: Preston Brown <7024735+prestonbrown@users.noreply.github.com>
+Build-Depends:
+    debhelper-compat (=13),
+    curl,
+    just (>= 1.13),
+    libacl1-dev,
+    liblz4-dev,
+    libssl-dev,
+    libxkbcommon-dev,
+    libwayland-dev,
+    libxxhash-dev,
+    libzstd-dev,
+    pkg-config,
+    python3-dev,
+    python3-msgpack,
+    python3-packaging,
+    python3-pkgconfig,
+    python3-setuptools,
+    rust-all,
+Standards-Version: 4.6.2
+Homepage: https://github.com/kuiperbelt-dev/cosmic-ext-canopus
+Rules-Requires-Root: no
+
+Package: cosmic-ext-canopus
+Architecture: amd64 arm64
+Depends: ${misc:Depends}, ${shlibs:Depends}, ${borg:Depends}, libwayland-client0, libxkbcommon0
+Recommends: fuse3, openssh-client, xdg-utils
+Description: Back up with BorgBackup and restore files on the COSMIC desktop
+ Backs up folders on a schedule to a USB disk, a server or a folder, checks
+ the backups, and shows the state in the panel. Shows folders and files as
+ they were in each backup, searches all backups and restores files with undo.
+ Takes over from Vorta.

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Canopus
+Comment=Last backup, next backup and Back up now in the panel
+Exec=cosmic-ext-canopus-applet
+Icon=dev.kuiperbelt.Canopus-symbolic
+Terminal=false
+Categories=COSMIC;
+Keywords=COSMIC;backup;borg;
+NoDisplay=true
+StartupNotify=true
+X-CosmicApplet=true
+X-CosmicHoverPopup=Auto
+X-OverflowPriority=10

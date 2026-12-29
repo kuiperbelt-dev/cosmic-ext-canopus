@@ -1,0 +1,44 @@
+#!/usr/bin/make -f
+
+export DESTDIR = debian/cosmic-ext-canopus
+export VENDOR ?= 1
+
+# A package built on Ubuntu 24.04 brings its own BorgBackup, for that system. Everywhere else it uses the system's.
+OWN_BORG := $(shell python3 -c 'import sys; print("yes" if sys.version_info[:2] == (3, 12) else "")')
+
+ifeq ($(OWN_BORG),yes)
+BORG_DEPENDS = borgbackup (>= 1.4) | python3 (<< 3.13), borgbackup (<< 1.5~) | python3 (<< 3.13), python3:any, python3-msgpack, python3-packaging
+else
+BORG_DEPENDS = borgbackup (>= 1.4), borgbackup (<< 1.5~)
+endif
+
+%:
+	dh $@
+
+override_dh_auto_clean:
+	if ! ischroot && test "${VENDOR}" = "1"; then \
+		just vendor; \
+		scripts/own-borg.sh fetch; \
+	fi
+
+override_dh_auto_build:
+	just build-vendored
+
+override_dh_auto_test:
+
+# The timer is turned on by the app, for the user who sets up backups.
+override_dh_installsystemduser:
+	dh_installsystemduser --no-enable
+
+override_dh_auto_install:
+	just rootdir=$(DESTDIR) install
+ifeq ($(OWN_BORG),yes)
+	scripts/own-borg.sh build $(DESTDIR)
+endif
+
+# A package source has a limit for each file, and Ubuntu's own compression makes this one twice as large.
+override_dh_builddeb:
+	dh_builddeb -- -Zxz -z9
+
+override_dh_gencontrol:
+	dh_gencontrol -- '-Vborg:Depends=$(BORG_DEPENDS)'

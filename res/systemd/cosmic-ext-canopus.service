@@ -1,0 +1,17 @@
+# Started by the timer and by "Back up now". Most runs find nothing due and end at once.
+[Unit]
+Description=Canopus backups
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/cosmic-ext-canopus-run
+# Stop, logout and shutdown send SIGINT, so that borg keeps a checkpoint.
+KillMode=mixed
+KillSignal=SIGINT
+TimeoutStopSec=90
+Nice=19
+CPUWeight=idle
+IOSchedulingClass=idle
+OOMScoreAdjust=500
+# A core dump would hold the passphrase. With 0 the kernel still gives it to a program that collects them, with 1 not.
+LimitCORE=1

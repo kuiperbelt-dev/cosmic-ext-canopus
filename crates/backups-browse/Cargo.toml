@@ -1,0 +1,23 @@
+[package]
+name = "backups-browse"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[[bin]]
+name = "cosmic-ext-canopus-browse"
+path = "src/main.rs"
+
+[dependencies]
+backups-core = { path = "../backups-core" }
+backups-plan = { path = "../backups-plan" }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+fuser = "0.23"
+libc = "0.2"
+zbus = "6"
+zruntime = "0.2"
+
+[dev-dependencies]
+backups-fixture = { path = "../backups-fixture" }
+tempfile = "3"

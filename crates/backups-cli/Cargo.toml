@@ -1,0 +1,18 @@
+[package]
+name = "backups-cli"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[[bin]]
+name = "backups"
+path = "src/main.rs"
+
+[dependencies]
+backups-core = { path = "../backups-core" }
+libc = "0.2"
+
+[dev-dependencies]
+backups-fixture = { path = "../backups-fixture" }
+tempfile = "3"

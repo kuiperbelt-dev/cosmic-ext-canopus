@@ -1,0 +1,55 @@
+.TH COSMIC-EXT-CANOPUS 1 "December 2026" "cosmic-ext-canopus 0.1.0" "User Commands"
+.SH NAME
+cosmic\-ext\-canopus \- back up files and restore them
+.SH SYNOPSIS
+.B cosmic\-ext\-canopus
+.RB [ \-\-past " | " \-\-path
+.IR FILE ]
+.SH DESCRIPTION
+Backs up folders with BorgBackup on a schedule, browses past backups and restores files from them.
+.PP
+The backups are made by
+.BR cosmic\-ext\-canopus\-run ,
+which the user timer
+.B cosmic\-ext\-canopus.timer
+starts every five minutes. It does nothing unless a backup is due.
+.B cosmic\-ext\-canopus\-applet
+shows the state in the panel.
+.PP
+.B Show in Files
+(Ctrl+E) opens the past backups as read\-only folders, one per backup, in the file manager. The window starts
+.B cosmic\-ext\-canopus\-browse
+for it, which ends after 15 minutes without use. It needs the package
+.BR fuse3 .
+.PP
+Making backups needs BorgBackup 1.4.
+Backups run while you are signed in to the desktop.
+.SH OPTIONS
+.TP
+.B \-\-past
+Open on the past backups.
+.TP
+.BI \-\-path " FILE"
+Open at the versions of this file, or at this folder.
+.SH SERVERS
+A server is given as
+.IR user@host ,
+or
+.I user@host:port
+when SSH listens on another port, with the folder for the backups beside it. An
+.I ssh://
+address in borg's form works too.
+.SH TROUBLES
+If backups on a server stay locked after the server was replaced, or its container made again, run
+.B borg break\-lock
+on the repository while nothing else uses it.
+.SH FILES
+.TP
+.I ~/.config/cosmic\-ext\-canopus/backups.json
+What is backed up, where to and when.
+.TP
+.I ~/.local/state/cosmic\-ext\-canopus/
+How the backups are doing.
+.TP
+.I $XDG_RUNTIME_DIR/cosmic\-ext\-canopus/browse/
+Where the past backups are while they are shown as folders.

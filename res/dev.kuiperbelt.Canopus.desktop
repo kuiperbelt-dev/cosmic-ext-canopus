@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Canopus
+GenericName=Backups
+Comment=Back up your files and get them back
+Keywords=backup;restore;borg;vorta;versions;history;
+Exec=cosmic-ext-canopus
+Icon=dev.kuiperbelt.Canopus
+Terminal=false
+Categories=Utility;Archiving;
+StartupNotify=true

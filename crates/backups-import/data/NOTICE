@@ -1,0 +1,5 @@
+vorta-presets.json holds the names and patterns of the exclusion presets of Vorta 0.11.2
+(https://github.com/borgbase/vorta), for Linux, so that an imported profile can show what its
+presets stand for.
+
+Copyright 2018-2023 Manuel Riel and Vorta contributors. License: GPL-3.0-or-later.

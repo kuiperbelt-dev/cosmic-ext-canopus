@@ -1,0 +1,14 @@
+/target
+/.worktrees
+/out
+/dist
+__pycache__/
+.cargo/
+.cargo-vendor/
+/.own-borg/
+/REPORT-*.md
+debian/cosmic-ext-canopus/
+debian/.debhelper/
+debian/files
+debian/*.substvars
+debian/debhelper-build-stamp

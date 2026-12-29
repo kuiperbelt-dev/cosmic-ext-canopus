@@ -1,0 +1,11 @@
+# A tick every five minutes. What is due is decided by the runner; a tick that passed during sleep comes on waking.
+[Unit]
+Description=Look whether a backup is due
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

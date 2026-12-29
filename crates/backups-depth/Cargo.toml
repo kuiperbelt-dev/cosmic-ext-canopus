@@ -1,0 +1,7 @@
+[package]
+name = "backups-depth"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Cards along a line in perspective: motion, places, fade and drawing. No GUI types."

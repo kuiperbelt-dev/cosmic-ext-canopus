@@ -1,0 +1,17 @@
+[package]
+name = "backups-fixture"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Made-up files and a throwaway borg repository for the tests. Never a dependency of the app"
+publish = false
+
+[[bin]]
+name = "make-fixture"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+tempfile = "3"
+zbus = "6"
+zruntime = "0.2"

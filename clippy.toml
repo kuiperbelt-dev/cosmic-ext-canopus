@@ -1,0 +1,6 @@
+disallowed-methods = [
+    { path = "std::process::Command::new", reason = "only crates/backups-core/src/exec.rs starts programs (docs/DESIGN.md, Read only)" },
+]
+disallowed-types = [
+    { path = "backups_core::Writer", reason = "only crates/backups-make/src/engine.rs writes to a repository" },
+]

@@ -1,0 +1,63 @@
+[package]
+name = "cosmic-ext-canopus"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Past backups made with BorgBackup, for the COSMIC desktop"
+default-run = "cosmic-ext-canopus"
+repository = "https://github.com/kuiperbelt-dev/cosmic-ext-canopus"
+
+[[bin]]
+name = "cosmic-ext-canopus-applet"
+path = "src/bin/applet.rs"
+
+[workspace]
+members = [".", "crates/backups-core", "crates/backups-cli", "crates/backups-fixture", "crates/backups-plan", "crates/backups-make", "crates/backups-import", "crates/backups-restore", "crates/backups-browse", "crates/backups-depth"]
+
+[dependencies]
+backups-browse = { path = "crates/backups-browse" }
+backups-core = { path = "crates/backups-core" }
+backups-depth = { path = "crates/backups-depth" }
+backups-import = { path = "crates/backups-import" }
+backups-plan = { path = "crates/backups-plan" }
+backups-restore = { path = "crates/backups-restore" }
+# Menus, drawer, search box and empty page, the same in every app, and the move to the new app ID.
+cosmic-ext-parts = { path = "vendor/cosmic-ext-parts" }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+serde = { version = "1", features = ["derive"] }
+open = "5"
+ron = "0.12"
+futures-util = "0.3"
+zbus = "6"
+zruntime = "0.2"
+serde_json = "1"
+tempfile = "3"
+notify = "8"
+tokio = { version = "1", features = ["time"] }
+libc = "0.2"
+# Software renderer only: the GPU renderer starts later and uses more memory.
+libcosmic = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["about", "a11y", "winit", "wayland", "tokio", "multi-window", "desktop", "desktop-systemd-scope", "single-instance", "xdg-portal", "applet"] }
+# What screen readers are told by a widget of our own; the same crate libcosmic uses.
+iced_accessibility = { git = "https://github.com/pop-os/libcosmic.git" }
+# Starts Vorta and COSMIC Settings as the desktop does; a crate of libcosmic's repository.
+cosmic-launch = { git = "https://github.com/pop-os/libcosmic.git", default-features = false, features = ["tokio"] }
+i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester"] }
+i18n-embed-fl = "0.10"
+rust-embed = "8"
+
+[features]
+# Draws the window with the graphics card. For measuring; the app is built without it.
+gpu = ["libcosmic/wgpu"]
+
+[dev-dependencies]
+backups-fixture = { path = "crates/backups-fixture" }
+rusqlite = { version = "0.37", features = ["bundled"] }
+# A window without a desktop, for the tests of what keeps the keyboard.
+cosmic-ext-parts = { path = "vendor/cosmic-ext-parts", features = ["screen"] }
+
+[profile.release]
+debug = 1
+
+# The software renderer's damage grouping, see vendor/iced_graphics/PATCH.md.
+[patch."https://github.com/pop-os/libcosmic.git"]
+iced_graphics = { path = "vendor/iced_graphics" }
