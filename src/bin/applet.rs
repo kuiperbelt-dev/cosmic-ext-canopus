@@ -1,7 +1,6 @@
 //! The panel applet: an icon in one of four states, and a popup with the last good backup, the next one, `Back up
 //! now` or `Stop`, and the way into the app. It sleeps until `status.json` changes or a notification is clicked.
 
-use backups_core::say;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -20,7 +19,7 @@ use cosmic::widget::{self, button, column, text};
 use cosmic::{Application, Element, Theme, theme};
 use cosmic_ext_canopus::clicks::{Click, Clicks, Signal};
 use cosmic_ext_canopus::summary::{self, Mood};
-use cosmic_ext_canopus::{APP_ID, APP_NAME, clock, fl, units};
+use cosmic_ext_canopus::{APP_ID, APP_NAME, fl, units};
 use cosmic_launch::{CustomExecutable, Launcher};
 use notify::{RecursiveMode, Watcher};
 
@@ -104,13 +103,19 @@ fn changes(state: &std::path::Path) -> impl cosmic::iced::futures::Stream<Item =
         });
         let mut watcher = match watcher {
             Ok(watcher) => watcher,
-            Err(e) => {
-                say!("{} applet: cannot watch: {e}", clock());
+            Err(_) => {
+                cosmic_ext_log::error!(
+                    "watch-failed",
+                    "The applet cannot watch the backups' status"
+                );
                 return;
             }
         };
-        if let Err(e) = watcher.watch(&state, RecursiveMode::NonRecursive) {
-            say!("{} applet: cannot watch: {e}", clock());
+        if watcher.watch(&state, RecursiveMode::NonRecursive).is_err() {
+            cosmic_ext_log::error!(
+                "watch-failed",
+                "The applet cannot watch the backups' status"
+            );
             return;
         }
         let _ = out.send(Message::Look).await;
@@ -125,8 +130,8 @@ fn changes(state: &std::path::Path) -> impl cosmic::iced::futures::Stream<Item =
 fn clicks(state: &std::path::Path) -> impl cosmic::iced::futures::Stream<Item = Message> + use<> {
     let state = StateDir(state.to_owned());
     cosmic::iced::stream::channel(1, async move |out: mpsc::Sender<Message>| {
-        if let Err(e) = listen(state, out).await {
-            say!("{} applet: notifications are not heard: {e}", clock());
+        if listen(state, out).await.is_err() {
+            cosmic_ext_log::warning!("clicks-not-heard", "Clicks on notifications are not heard");
         }
     })
 }
@@ -186,9 +191,9 @@ async fn listen(state: StateDir, mut out: mpsc::Sender<Message>) -> zbus::Result
                 let _ = out.send(Message::Clicked(token)).await;
             }
             Some(Click::Forget(gone)) => Notified::forget(&state, &gone).unwrap_or_else(|e| {
-                say!(
-                    "{} applet: the notification list cannot be written: {}",
-                    clock(),
+                cosmic_ext_log::warning!(
+                    "notified-save-failed",
+                    "The list of notifications cannot be written: {:?}",
                     e.kind()
                 );
             }),
@@ -336,7 +341,11 @@ impl Application for Applet {
                 .mode(0o700)
                 .create(state);
             if let Err(e) = made {
-                say!("{} applet: no state folder: {}", clock(), e.kind());
+                cosmic_ext_log::error!(
+                    "state-folder-failed",
+                    "No state folder for the applet: {:?}",
+                    e.kind()
+                );
             }
         }
         let mut applet = Applet {
@@ -351,7 +360,7 @@ impl Application for Applet {
             popup: None,
         };
         applet.look();
-        say!("{} applet started", clock());
+        cosmic_ext_log::debug!("applet-ready", "The applet started");
         (applet, Task::none())
     }
 
@@ -404,7 +413,9 @@ impl Application for Applet {
                     );
                 }
             }
-            Message::Done(Err(e)) => say!("{} applet: {e}", clock()),
+            Message::Done(Err(_)) => {
+                cosmic_ext_log::error!("action-failed", "The applet's action did not work")
+            }
             Message::Done(Ok(())) => {}
             Message::Clicked(token) => return launch(false, token),
             Message::Open { past } => {
@@ -482,10 +493,11 @@ impl Application for Applet {
 }
 
 fn main() {
+    cosmic_ext_log::start("cosmic-ext-canopus-applet", env!("CARGO_PKG_VERSION"));
     cosmic_ext_canopus::fl::init();
     backups_plan::clock::take_up();
-    if let Err(e) = cosmic::applet::run::<Applet>(()) {
-        say!("{} the applet stopped: {e}", clock());
+    if cosmic::applet::run::<Applet>(()).is_err() {
+        cosmic_ext_log::error!("applet-failed", "The applet stopped with an error");
         std::process::exit(1);
     }
 }

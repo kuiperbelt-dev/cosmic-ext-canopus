@@ -33,7 +33,7 @@ impl Tick<'_> {
             // Nothing may be removed, and the reserve is only there to make that possible.
             return Err(Stopped::Problem(Problem::DiskFull, "full", Retry::Soon));
         }
-        log("the backup disk is full; making room");
+        cosmic_ext_log::warning!("disk-full", "The backup disk is full; making room");
         let stop = self.world.stop.clone();
         // Noted first, so that a run that is killed here does not leave it given up.
         self.mem.reserve_given_up = true;
@@ -60,7 +60,11 @@ impl Tick<'_> {
     pub(super) fn take_reserve(&mut self) {
         match self.engine.reserve(true, &self.world.stop) {
             Ok(()) => self.mem.reserve_given_up = false,
-            Err(e) => log(&format!("the reserve is not taken: {}", e.code())),
+            Err(e) => cosmic_ext_log::warning!(
+                "reserve-failed",
+                "The reserve on the backup disk is not taken: {}",
+                e.code()
+            ),
         }
     }
 
@@ -98,7 +102,10 @@ impl Tick<'_> {
             total: made.unread_count,
         };
         if unread.save(&self.world.folders.state).is_err() {
-            log("the unread list cannot be written");
+            cosmic_ext_log::warning!(
+                "unread-save-failed",
+                "The list of unread files cannot be written"
+            );
         }
         let far_fewer = |than: u64| made.files.saturating_mul(2) < than;
         if self.mem.far_fewer.is_some() && !far_fewer(self.mem.fewer_than) {
@@ -121,7 +128,7 @@ impl Tick<'_> {
             Err(stopped) => {
                 self.mem.held = vec![Held::Failed];
                 if let Stopped::Problem(what, code, _) = stopped {
-                    log(&format!("removal failed: {code}"));
+                    cosmic_ext_log::error!("cleanup-failed", "Removing old backups failed: {code}");
                     if matches!(what, Problem::Damaged(_)) {
                         self.damaged(what);
                     }
@@ -149,6 +156,8 @@ impl Tick<'_> {
         if stop.asked().is_some() {
             return Ok(());
         }
+        let began = std::time::Instant::now();
+        let (mut removed, mut freed) = (0, false);
         if self.is_past(self.mem.removed, DAY) || nothing_goes || !self.mem.held.is_empty() {
             let named = self.named();
             let empty = &self.mem.empty;
@@ -187,12 +196,14 @@ impl Tick<'_> {
             });
             if let Some(doomed) = doomed {
                 self.running(Step::Removing, 0, 0);
-                log(&format!("removing {} backups", doomed.names().count()));
+                let count = doomed.names().count();
+                cosmic_ext_log::debug!("cleanup-started", "Removing {count} old backups");
                 // Some may be gone also when it does not end well.
                 self.mem.to_compact = true;
                 self.engine
                     .remove(doomed, &stop)
                     .map_err(|e| self.cause(e, location))?;
+                removed = count;
             }
             if let Some(newest) = newest {
                 let old: Vec<_> = archives.iter().filter(|a| a.time < newest).collect();
@@ -214,6 +225,15 @@ impl Tick<'_> {
                 .map_err(|e| self.cause(e, location))?;
             self.mem.compacted = Some(self.now);
             self.mem.to_compact = false;
+            freed = true;
+        }
+        if removed > 0 || freed {
+            cosmic_ext_log::info!(
+                "cleanup-finished",
+                "Cleanup finished: {removed} old backups removed, space freed: {}, {} s",
+                if freed { "yes" } else { "no" },
+                began.elapsed().as_secs()
+            );
         }
         Ok(())
     }
@@ -321,7 +341,10 @@ impl Tick<'_> {
                         self.mem.test_tried = Some(now);
                         // With no file to compare, the test says nothing.
                         if tested.files == 0 {
-                            log("restore test: no file to compare");
+                            cosmic_ext_log::debug!(
+                                "restore-test-empty",
+                                "Restore test: no file to compare"
+                            );
                             break 'test;
                         }
                         self.mem.test_failed = (tested.differ > 0).then_some(Trouble {
@@ -335,7 +358,11 @@ impl Tick<'_> {
                     }
                     Err(Error::Damaged { detail }) => self.damaged(Problem::Damaged(detail)),
                     Err(Error::Canceled) => {}
-                    Err(e) => log(&format!("restore test not made: {}", e.code())),
+                    Err(e) => cosmic_ext_log::warning!(
+                        "restore-test-failed",
+                        "The restore test was not made: {}",
+                        e.code()
+                    ),
                 }
             }
         }
@@ -370,7 +397,11 @@ impl Tick<'_> {
                     self.damaged(Problem::Damaged(detail));
                 }
                 Err(Error::Canceled) => {}
-                Err(e) => log(&format!("check not made: {}", e.code())),
+                Err(e) => cosmic_ext_log::warning!(
+                    "check-failed",
+                    "The check of the backups was not made: {}",
+                    e.code()
+                ),
             }
         }
         self.status.state = State::Idle;

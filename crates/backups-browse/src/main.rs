@@ -16,9 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use backups_browse::{Options, Served, serve};
-use backups_core::{
-    AppDirs, Error, FromFd, Location, NoPassphrase, PassphraseSource, Session, clock,
-};
+use backups_core::{AppDirs, Error, FromFd, Location, NoPassphrase, PassphraseSource, Session};
 use backups_plan::{Folders, Keyring, Mounts, Settings};
 
 const HELP: &str = "\
@@ -209,7 +207,10 @@ fn run(args: Args) -> backups_core::Result<()> {
         let reading = mounted.reading.clone();
         let why = mounted.run(&STOP);
         let read = reading.bytes_read();
-        say!("{} ended: {why:?}, {read} bytes of contents read", clock());
+        cosmic_ext_log::debug!(
+            "browse-ended",
+            "Ended: {why:?}, {read} bytes of contents read"
+        );
     }
     Ok(())
 }
@@ -244,7 +245,11 @@ fn main() -> ExitCode {
     match run(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            say!("{} {}", clock(), e.code());
+            cosmic_ext_log::error!(
+                "browse-failed",
+                "A past backup could not be shown as a folder: {}",
+                e.code()
+            );
             ExitCode::FAILURE
         }
     }

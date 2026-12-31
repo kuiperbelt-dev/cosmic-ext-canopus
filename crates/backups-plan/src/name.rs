@@ -9,8 +9,8 @@ const DATE: &str = "%Y-%m-%dT%H:%M:%S";
 /// The form of the date: a digit where there is a `0`.
 const FORM: &[u8] = b"0000-00-00T00:00:00";
 
-fn start_on(set: &Set, host: &str) -> String {
-    format!("{}-{host}-{}-", set.prefix, set.id.0)
+fn start_on(set: &Set, host: &str, id: &SetId) -> String {
+    format!("{}-{host}-{}-", set.prefix, id.0)
 }
 
 /// The name of a new archive of `set` made at `time`.
@@ -21,7 +21,7 @@ pub fn archive_name(set: &Set, time: Time) -> String {
 
 /// How the names of the set's archives on this computer start, up to the date.
 pub fn our_start(set: &Set) -> String {
-    start_on(set, set.hosts.last().map_or("", String::as_str))
+    start_on(set, set.hosts.last().map_or("", String::as_str), &set.id)
 }
 
 /// Whether the archive is a full backup of this set: prefix, computer, set id, the whole date and the host all match.
@@ -30,7 +30,9 @@ pub fn is_ours(set: &Set, archive: &ArchiveInfo) -> bool {
 }
 
 fn ours(set: &Set, host: &str, name: &str) -> bool {
-    name.strip_prefix(&start_on(set, host)).is_some_and(|date| {
+    let mut ids = std::iter::once(&set.id).chain(&set.former);
+    let date = ids.find_map(|id| name.strip_prefix(&start_on(set, host, id)));
+    date.is_some_and(|date| {
         date.len() == FORM.len()
             && date.bytes().zip(FORM).all(|(b, f)| match f {
                 b'0' => b.is_ascii_digit(),

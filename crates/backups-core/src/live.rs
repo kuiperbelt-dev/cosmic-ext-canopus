@@ -28,7 +28,7 @@ pub enum Difference {
 }
 
 /// `borg list` rounds times to microseconds, so an index made with it can be this far off, in nanoseconds.
-const NEARLY: u64 = 2000;
+pub(crate) const NEARLY: u64 = 2000;
 
 impl LiveRoot {
     pub fn new(root: impl Into<PathBuf>) -> Self {

@@ -8,8 +8,8 @@ use std::sync::Arc;
 use backups_plan::Place;
 
 use backups_core::{
-    ArchiveId, BackupPath, Cancel, Difference, Life, Location, Progress, Search, SearchResults,
-    Secret, SeriesId, Status, Time, Updated, Versions,
+    ArchiveId, BackupPath, Between, Cancel, Difference, Life, Location, Progress, Search,
+    SearchResults, Secret, SeriesId, Status, Time, Updated, Versions,
 };
 use backups_import::{Profile, Source};
 use backups_plan::{Group, Schedule, Set, Status as RunStatus};
@@ -17,8 +17,8 @@ use backups_plan::{Group, Schedule, Set, Status as RunStatus};
 use backups_restore::{Choice, Plan, Report, Request, RestoreProgress, Undone};
 
 use super::{
-    BringRow, Candidate, DiskFound, FoundProfile, Library, Looked, Notice, Page, Row, Sizes,
-    TargetKind,
+    BringRow, Candidate, CompareMsg, DiskFound, FoundProfile, Library, Looked, Notice, Page, Row,
+    Sizes, TargetKind, To,
 };
 use crate::model::Filter;
 use crate::settings::Settings;
@@ -36,6 +36,16 @@ pub enum Auth {
     Ours(backups_plan::SetId),
 }
 
+/// A change of which backups are to be deleted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unwanted {
+    Delete(ArchiveId),
+    /// It stays after all.
+    Keep(ArchiveId),
+    /// These are deleted.
+    Done(Vec<ArchiveId>),
+}
+
 /// The work for the backups this computer makes.
 #[derive(Clone, Debug)]
 pub enum Work {
@@ -46,6 +56,19 @@ pub enum Work {
         place: Option<Box<Place>>,
     },
     Save(Box<Set>),
+    /// Counts what only this backup of the repository at `location` has.
+    Loss {
+        location: Location,
+        archive: ArchiveId,
+        /// Those that are being deleted already.
+        going: Vec<ArchiveId>,
+    },
+    /// Changes which backups are to be deleted: `Set::unwanted` in the file, and nothing else there. `Save` leaves
+    /// that alone, so another window's older copy brings no wish back.
+    Unwanted {
+        set: backups_plan::SetId,
+        change: Unwanted,
+    },
     /// Saves the set, and then has the runner look at once: a question was answered.
     Answer(Box<Set>),
     /// Saves the set, and then backs up with it.
@@ -149,7 +172,7 @@ pub enum Work {
     CopyText(String),
     ChooseKeyFile,
     ChooseRoot,
-    /// Puts the recovery note on the clipboard, marked secret, for a minute.
+    /// Puts the recovery note on the clipboard, marked secret, for a while.
     Copy(Secret),
     /// Starts another backup program.
     OpenProgram(Program, Install),
@@ -195,6 +218,17 @@ pub enum BackupsMsg {
     },
     /// The line about another program is not wanted again.
     Dismiss(Program),
+    /// "Delete this backup…" was chosen.
+    DeleteAsk(ArchiveId),
+    /// What would be lost: the question is put.
+    DeleteLoss {
+        archive: ArchiveId,
+        loss: Option<(u64, u64)>,
+    },
+    /// The answer to it.
+    Delete(bool),
+    /// One that still waits to be deleted stays after all.
+    DeleteNot(ArchiveId),
     /// Puts up the dialog of the program's row, or takes it down.
     ShowOther(Option<Program>),
     /// Opens or closes `Details` of the run under way.
@@ -345,6 +379,16 @@ pub enum Effect {
         series: SeriesId,
         path: BackupPath,
     },
+    /// What differs below `folder` between two backups, or with `To::Now` between a backup and the disk, leaving out
+    /// there what the backups of `set` leave out.
+    Compare {
+        ticket: u64,
+        from: ArchiveId,
+        to: To,
+        folder: BackupPath,
+        set: Option<Box<Set>>,
+        cancel: Cancel,
+    },
     Preview {
         ticket: u64,
         archive: ArchiveId,
@@ -445,6 +489,11 @@ pub enum Msg {
     OpenSettings,
     Browse(BrowseMsg),
     Versions(VersionsMsg),
+    Compare(CompareMsg),
+    Compared {
+        ticket: u64,
+        result: Result<Box<Between>, Problem>,
+    },
     Search(SearchMsg),
     Restore(RestoreMsg),
     Bring(BringMsg),
@@ -723,6 +772,7 @@ impl Msg {
         let problem = match self {
             Msg::Folder { result: Err(p), .. } => p,
             Msg::VersionsLoaded { result: Err(p), .. } => p,
+            Msg::Compared { result: Err(p), .. } => p,
             Msg::Preview {
                 content: Content::Failed(p),
                 ..

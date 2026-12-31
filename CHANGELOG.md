@@ -1,5 +1,17 @@
 # Canopus changelog
 
+## 0.2.0 (2026-12-30)
+
+- What changed: the files that were added, changed or deleted between two backups, largest first.
+- Delete this backup…, on past backups, for when something very large or private got into one.
+- A copied recovery key can be pasted for 20 seconds after the first paste, then it is gone, also while Canopus is
+  in the background. Clipboard managers that keep everything they see no longer get it.
+- Turn on, Copy this computer’s key and Start new backups instead are buttons.
+- Buttons and spacing follow the density set in COSMIC.
+- Installed programs are backed up whole: the node_modules folders inside them are no longer left out.
+- Past backups open quickly, also after old backups were removed from a place with millions of files.
+- Problems, and each finished backup and cleanup, are written to the system log.
+
 ## 0.1.0 (2026-12-29)
 
 The first version. Canopus makes and restores backups with BorgBackup on the COSMIC desktop.

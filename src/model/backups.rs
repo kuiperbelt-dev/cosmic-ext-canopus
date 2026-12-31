@@ -8,7 +8,7 @@ use backups_import::{Install, Rival};
 use backups_plan::{Group, Held, Keep, Maker, Problem, Schedule, Set, State, Status, plan};
 use chrono::TimeZone;
 
-use super::{Auth, Effect, Model};
+use super::{Auth, DeleteAsk, Effect, Model};
 use crate::fl;
 use crate::model::msg::{BackupsMsg, KeepChoice, KeepField, Work};
 use crate::model::restore::Notice;
@@ -86,6 +86,8 @@ pub struct Backups {
     /// The passphrase typed on the Overview.
     pub passphrase: String,
     pub ask: Option<Ask>,
+    /// "Delete this backup…" is asking.
+    pub delete: Option<DeleteAsk>,
     /// The text of the rule being added.
     pub rule: Option<String>,
     /// "Custom" was chosen for what is kept: the numbers show even where they match a choice by name.
@@ -219,7 +221,11 @@ impl Model {
 
     /// Takes back the last change of the set. `None` when there is none.
     pub(super) fn undo_set(&mut self) -> Option<Vec<Effect>> {
-        let before = self.backups.undo.take()?;
+        let mut before = self.backups.undo.take()?;
+        // What is to be deleted has its own way back.
+        if let Some(set) = &mut self.backups.set {
+            before.unwanted = std::mem::take(&mut set.unwanted);
+        }
         self.backups.set = Some(before);
         Some(vec![self.save_set(), Effect::Toast(None)])
     }
@@ -272,6 +278,7 @@ impl Model {
                 let released = self.backups.theirs_on == Some(true)
                     && theirs_on != Some(true)
                     && matches!(status.state, State::Held(_));
+                let deleted = status.deleted != self.backups.status.deleted;
                 self.backups.status = *status;
                 self.backups.theirs_on = theirs_on;
                 self.backups.unread = unread;
@@ -282,8 +289,11 @@ impl Model {
                 if new_good {
                     effects.extend(self.refresh_backups());
                 }
-                if ran || new_good {
+                if ran || new_good || deleted {
                     effects.extend(self.read_new_backups());
+                }
+                if deleted {
+                    effects.extend(self.drop_deleted());
                 }
                 return effects;
             }
@@ -296,6 +306,14 @@ impl Model {
                 self.backups.rivals = rivals;
                 self.backups.vorta_stopped = vorta_stopped;
             }
+            BackupsMsg::DeleteAsk(archive) => return self.ask_delete(archive),
+            BackupsMsg::DeleteLoss { archive, loss } => {
+                if self.stays(archive).is_none() {
+                    self.backups.delete = Some(DeleteAsk { archive, loss });
+                }
+            }
+            BackupsMsg::Delete(yes) => return self.answer_delete(yes),
+            BackupsMsg::DeleteNot(archive) => return self.delete_not(archive),
             BackupsMsg::ShowOther(program) => self.backups.other_open = program,
             BackupsMsg::Dismiss(program) => {
                 self.backups.other_open = None;
@@ -432,7 +450,8 @@ impl Model {
                 let off = schedule == Schedule::Manual;
                 let mut effects = self.keep_change(|set| set.schedule = schedule);
                 if !effects.is_empty() && self.making() {
-                    effects.push(Effect::Backups(Work::Timer(!off)));
+                    let on = !off || self.deletion_pending();
+                    effects.push(Effect::Backups(Work::Timer(on)));
                 }
                 return effects;
             }

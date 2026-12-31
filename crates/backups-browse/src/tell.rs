@@ -1,12 +1,11 @@
 //! Why a file could not be read, said in a notification: the file manager gets no more than "input/output error".
 
-use backups_core::say;
 use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use backups_core::{Error, Location, clock};
+use backups_core::{Error, Location};
 
 const TITLE: &str = "Could not open the file";
 /// The same reason is not said again for this long, however many files it stops.
@@ -68,6 +67,6 @@ pub fn send(text: &str) {
         backups_plan::notify(&connection, TITLE, text, &[]).await
     });
     if sent.is_err() {
-        say!("{} notification not shown", clock());
+        cosmic_ext_log::warning!("notification-failed", "A notification was not shown");
     }
 }

@@ -12,6 +12,7 @@ menu-select-all = Select all
 menu-find = Search…
 menu-hidden = Show hidden files
 menu-history-3d = 3D history
+menu-what-changed = What changed…
 menu-apps = Installed apps…
 menu-settings = Settings…
 menu-shortcuts = Keyboard shortcuts…
@@ -155,6 +156,33 @@ search-in = { $count ->
    *[other] { $count } backups since { $when }
   }
 search-none = No results
+more = More
+what-changed = What changed
+what-changed-in = What changed in { $folder }
+compare-from = From
+compare-to = To
+compare-everything = Everything
+compare-added = { $count } added
+compare-changed = { $count } changed
+compare-deleted = { $count } deleted
+compare-larger = { $size } larger
+compare-smaller = { $size } smaller
+compare-same-size = same size
+compare-all = All
+compare-badge-added = Added
+compare-badge-changed = Changed
+compare-badge-deleted = Deleted
+compare-first = Showing the largest { $count }
+compare-first-backup = There is no earlier backup
+compare-not-read = That backup is not read yet
+compare-other = These backups cannot be compared
+compare-none = No changes
+compare-attributes =
+    { $count ->
+        [one] 1 file changed only its permissions or date
+       *[other] { $count } files changed only their permissions or date
+    }
+comparing = Comparing…
 search-more = Too many results. Refine your search.
 search-help = Searches file names only.
 show-in-folder = Show in folder
@@ -600,6 +628,26 @@ remove-old = { $count ->
    *[other] Remove { $count } old backups…
   }
 remove-dates = The oldest is from { $oldest }, the newest from { $newest }.
+
+## Deleting one backup
+delete-backup = Delete this backup…
+delete-not = Do not delete it
+delete-begun = Too late: Canopus may have deleted it already
+delete-ask = Delete the backup from { $when }?
+delete-lost = { $count ->
+    [one] 1 file ({ $size }) is only in this backup.
+   *[other] { $count } files ({ $size }) are only in this backup.
+  }
+delete-nothing-lost = Everything in it is also in other backups.
+delete-for-good = This cannot be undone.
+delete = Delete
+deleting = Deleting…
+delete-waits = Waiting to delete
+stays-newest = The newest backup stays until the next one is made
+stays-not-ours = Canopus did not make this backup
+stays-theirs = Vorta makes the backups now
+stays-damaged = The backups are damaged
+stays-asked = It is being deleted
 folder-removed = { $name } removed
 rule-removed = Rule removed
 keep-changed = Changed what is kept

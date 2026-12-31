@@ -6,7 +6,7 @@ use cosmic::{Element, Theme, theme};
 
 use super::app::{App, Message};
 use super::pieces::{
-    BAR, arrow_row, ends, key_box, main_height, page, told, value_row, warning_icon, working_bar,
+    BAR, arrow_row, ends, key_box, page, tall, told, value_row, warning_icon, working_bar,
 };
 use super::style::{self, card};
 use crate::fl;
@@ -179,17 +179,16 @@ fn run_details<'a>(app: &App, rows: &[(String, String)]) -> Element<'a, Message>
     } else {
         "go-next-symbolic"
     };
-    let toggle = button::custom(
-        row::with_capacity(2)
-            .spacing(sp.space_xxs)
-            .align_y(Alignment::Center)
-            .push(widget::icon::from_name(arrow).size(16))
-            .push(widget::text::body(fl!("details"))),
-    )
-    .class(theme::Button::ListItem(style::row_radius()))
-    .name(fl!("details"))
-    .padding([sp.space_xxxs, 0])
-    .on_press(msg(BackupsMsg::RunDetails));
+    let words = row::with_capacity(2)
+        .spacing(sp.space_xxs)
+        .align_y(Alignment::Center)
+        .push(widget::icon::from_name(arrow).size(16))
+        .push(widget::text::body(fl!("details")));
+    let toggle = button::custom(tall(words, sp.space_xxxs))
+        .class(theme::Button::ListItem(style::row_radius()))
+        .name(fl!("details"))
+        .padding([sp.space_xxxs, 0])
+        .on_press(msg(BackupsMsg::RunDetails));
     let mut all = column::with_capacity(rows.len() + 1)
         .spacing(sp.space_xxxs)
         .push(toggle);
@@ -238,14 +237,12 @@ pub fn view(app: &App) -> Element<'_, Message> {
         } else {
             button::suggested(a.words())
         };
-        button
-            .height(main_height())
-            .on_press_maybe((!overview.busy).then(|| act(a)))
+        button.on_press_maybe((!overview.busy).then(|| act(a)))
     });
     let link = overview
         .link
         .as_ref()
-        .map(|a| button::link(a.words()).on_press(act(a)));
+        .map(|a| button::standard(a.words()).on_press(act(a)));
     let main: Option<Element<'_, Message>> = match (main, link) {
         (None, None) => None,
         (main, link) => Some(

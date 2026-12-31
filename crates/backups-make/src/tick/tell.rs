@@ -6,7 +6,7 @@ use chrono::Timelike;
 
 pub(super) fn written(folders: &Folders, status: Status) -> Status {
     if write_status(&folders.state, &status).is_err() {
-        log("status cannot be written");
+        cosmic_ext_log::error!("status-save-failed", "The status cannot be written");
     }
     status
 }
@@ -55,7 +55,7 @@ fn write_and_send(
     }
     let noted = write_status(&world.folders.state, &status).is_ok();
     if !noted {
-        log("status cannot be written");
+        cosmic_ext_log::error!("status-save-failed", "The status cannot be written");
         status.told = before;
     }
     match said {
@@ -148,6 +148,7 @@ impl Tick<'_> {
         let held = mem.held.iter().filter(|h| !self.answered(h));
         self.status.held = held.copied().collect();
         self.status.ahead = mem.ahead.clone();
+        self.status.deleted = mem.deleted.clone();
     }
 
     /// Writes the status, and tells the user what is worth it.

@@ -18,7 +18,7 @@ use backups_import::Homes;
 use backups_make::engine::Borg;
 use backups_make::{Engine, Job};
 use backups_plan::{
-    Folders, Keep, Maker, Mount, Mounts, Place, Schedule, Set, SetId, Skip, StateDir,
+    Folders, Keep, Maker, Mount, Mounts, Place, Schedule, Set, SetId, Settings, Skip, StateDir,
 };
 
 pub const NAME: &str = "Backups-tern-aaaaaaaa-2027-03-10T14:00:05";
@@ -49,6 +49,7 @@ impl World {
         fs::create_dir_all(temp.path().join("home")).unwrap();
         let set = Set {
             id: SetId("aaaaaaaa".into()),
+            former: Vec::new(),
             machine: "machine".into(),
             hosts: vec!["tern".into()],
             prefix: "Backups".into(),
@@ -74,8 +75,20 @@ impl World {
             empty_ok: Vec::new(),
             may_be_away: Vec::new(),
             not_counted: Vec::new(),
+            unwanted: Vec::new(),
         };
         World { fixture, temp, set }
+    }
+
+    /// Saves settings that back up by hand only and ask for `unwanted` to be deleted.
+    pub fn ask_to_delete(&self, unwanted: Vec<ArchiveId>) {
+        let mut set = self.set.clone();
+        (set.schedule, set.unwanted) = (Schedule::Manual, unwanted);
+        let settings = Settings {
+            version: 1,
+            sets: vec![set],
+        };
+        settings.save(&self.folders().settings()).unwrap();
     }
 
     /// The repository is at `path`, on the disk with this id.

@@ -1,11 +1,12 @@
 [package]
 name = "backups-plan"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
 
 [dependencies]
+cosmic-ext-log = { path = "../../vendor/cosmic-ext-parts/log" }
 backups-core = { path = "../backups-core" }
 backups-import = { path = "../backups-import" }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }

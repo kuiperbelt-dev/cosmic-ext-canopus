@@ -22,7 +22,7 @@ impl Index {
             return Ok(SearchResults::default());
         }
         let mut newest_version = self.db.prepare_cached(
-            "SELECT max(last) FROM version WHERE path = ? AND series = ? HAVING count(*) > 0",
+            "SELECT max(last) FROM version INDEXED BY version_path WHERE path = ? AND series = ? HAVING count(*) > 0",
         )?;
         let mut inside: HashMap<i64, bool> =
             HashMap::from([(folder, true), (ROOT, folder == ROOT)]);

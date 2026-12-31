@@ -4,8 +4,8 @@ mod after;
 mod app_list;
 mod folders;
 mod tell;
+mod unwanted;
 
-use backups_core::say;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -33,10 +33,6 @@ const NEEDS: u64 = 1_000_000_000;
 /// So many runs in a row that were cut off are told.
 const CUT_OFF: u32 = 3;
 
-fn log(text: &str) {
-    say!("{} {text}", backups_core::clock());
-}
-
 /// Does whatever is due, writes the status and returns it. The caller holds the run's lock.
 pub fn tick(world: &World, engine: &mut dyn Engine) -> Status {
     let started = world.sense.now();
@@ -44,12 +40,12 @@ pub fn tick(world: &World, engine: &mut dyn Engine) -> Status {
     let folders = &world.folders;
     let settings = match Settings::load(&folders.settings()) {
         Ok(None) if was_set_up(folders) => {
-            log("settings are gone");
+            cosmic_ext_log::error!("settings-gone", "The backup settings are gone");
             return failed(world, Problem::Settings);
         }
         Ok(settings) => settings,
         Err(e) => {
-            log("settings cannot be used");
+            cosmic_ext_log::error!("settings-unreadable", "The backup settings cannot be used");
             drop::<Broken>(e);
             return failed(world, Problem::Settings);
         }
@@ -60,7 +56,7 @@ pub fn tick(world: &World, engine: &mut dyn Engine) -> Status {
     let mut memory = match Memory::load(folders) {
         Ok(memory) => memory,
         Err(_) => {
-            log("state cannot be read");
+            cosmic_ext_log::error!("state-unreadable", "state.json cannot be read");
             let what = "state.json cannot be read".to_string();
             return failed(world, Problem::Failed(what));
         }
@@ -185,7 +181,7 @@ impl Tick<'_> {
             .sets
             .insert(self.saved.id.0.clone(), self.mem.clone());
         if memory.save(&self.world.folders).is_err() {
-            log("state cannot be written");
+            cosmic_ext_log::error!("state-save-failed", "state.json cannot be written");
         }
     }
 
@@ -243,6 +239,8 @@ impl Tick<'_> {
         if location.is_some() {
             self.mem.disk_seen = Some(self.now);
         }
+        // Before what is due: it needs no backup to be due, and frees room for one.
+        self.delete_unwanted(location.as_ref());
         let state = &self.world.folders.state;
         let asked = state.0.join(NOW).exists();
         let remote = location.as_ref().is_some_and(Location::is_remote);
@@ -287,7 +285,7 @@ impl Tick<'_> {
         self.mem.history.tried = Some(start);
         self.mem.history.failures += 1;
         self.mem.history.retry = Retry::Soon;
-        log("the last run was cut off");
+        cosmic_ext_log::warning!("backup-cut-off", "The last backup was cut off");
         self.add_line(&Run {
             start,
             end: self.mem.ticked.unwrap_or(start),
@@ -304,7 +302,7 @@ impl Tick<'_> {
 
     fn add_line(&self, line: &Run) {
         if state::add_run(&self.world.folders.state.0, line).is_err() {
-            log("history cannot be written");
+            cosmic_ext_log::warning!("history-save-failed", "history.jsonl cannot be written");
         }
     }
 
@@ -328,6 +326,29 @@ impl Tick<'_> {
         }
     }
 
+    /// Two or more new archives of this computer that are not ours, since the last look.
+    fn still_writes(&self, archives: &[ArchiveInfo]) -> bool {
+        let named = self.named();
+        let theirs = archives.iter().filter(|a| {
+            self.mem.looked.is_some_and(|since| a.time > since)
+                && named.hosts.contains(&a.host)
+                && !is_ours(named, a)
+                && !is_our_checkpoint(named, a)
+        });
+        theirs.count() >= 2
+    }
+
+    /// Whether an error is the repository's disk being full.
+    fn is_full(&self, error: &Error, location: &Location) -> bool {
+        matches!(error, Error::Full)
+            // A full disk can also end borg without a word about it.
+            || (matches!(error, Error::Borg { .. })
+                && location
+                    .local_path()
+                    .and_then(|p| self.world.sense.free(p))
+                    .is_some_and(|f| f < NEEDS / 10))
+    }
+
     /// Starts a backup, and after a good one what else is due.
     fn run(&mut self, location: Location, asked: bool, on_battery: bool) {
         let state = self.world.folders.state.0.clone();
@@ -345,7 +366,7 @@ impl Tick<'_> {
             .then(|| self.world.sense.keep_awake())
             .flatten();
         self.running(Step::Preparing, 0, 0);
-        log("run starts");
+        cosmic_ext_log::debug!("backup-started", "A backup starts");
         self.mem.running = Some(self.now);
         self.mem.ticked = Some(self.now);
         self.save_memory();
@@ -363,13 +384,23 @@ impl Tick<'_> {
             Err(Stopped::Keyring) => "keyring",
             Err(Stopped::Interrupted) => "stopped",
         };
-        log(&format!(
-            "run ends: {code}, {} files, {} new bytes, {} not read, {} s",
-            made.files,
-            made.new_bytes,
-            made.unread_count,
-            end.secs() - self.now.secs()
-        ));
+        let seconds = end.secs() - self.now.secs();
+        match &outcome {
+            Ok(_) => cosmic_ext_log::info!(
+                "backup-finished",
+                "Backup finished: {} files, {} new bytes, {} not read, {seconds} s",
+                made.files,
+                made.new_bytes,
+                made.unread_count
+            ),
+            // Once for a row of failures: the runner comes back every few minutes.
+            Err(Stopped::Problem(..)) if self.mem.history.failures == 0 => {
+                cosmic_ext_log::error!("backup-failed", "Backup failed: {code}, after {seconds} s")
+            }
+            Err(_) => {
+                cosmic_ext_log::debug!("backup-ended", "The run ends: {code}, after {seconds} s")
+            }
+        }
         let line = Run {
             start: self.now,
             end,
@@ -537,7 +568,7 @@ impl Tick<'_> {
         if known.is_none()
             && Repositories::add(&self.world.folders, &self.saved.id.0, prepared.id).is_err()
         {
-            log("made.json cannot be written");
+            cosmic_ext_log::warning!("made-save-failed", "made.json cannot be written");
         }
         if let Some(key) = prepared.key {
             let file = self
@@ -559,17 +590,8 @@ impl Tick<'_> {
                 .engine
                 .list(&self.world.stop)
                 .map_err(|e| self.cause(e, location))?;
-            if let Some(since) = self.mem.looked {
-                let named = self.named();
-                let theirs = archives.iter().filter(|a| {
-                    a.time > since
-                        && named.hosts.contains(&a.host)
-                        && !is_ours(named, a)
-                        && !is_our_checkpoint(named, a)
-                });
-                if theirs.count() >= 2 {
-                    return Err(Stopped::Held(program));
-                }
+            if self.still_writes(&archives) {
+                return Err(Stopped::Held(program));
             }
         }
 
@@ -626,13 +648,7 @@ impl Tick<'_> {
             match self.create_once(&new, made) {
                 Ok(()) => return Ok(()),
                 Err(error) => {
-                    let disk_full = matches!(error, Error::Full)
-                        // A full disk can also end borg without a word about it.
-                        || (matches!(error, Error::Borg { .. })
-                            && location
-                                .local_path()
-                                .and_then(|p| self.world.sense.free(p))
-                                .is_some_and(|f| f < NEEDS / 10));
+                    let disk_full = self.is_full(&error, location);
                     if disk_full && !full {
                         full = true;
                         self.make_room(location)?;

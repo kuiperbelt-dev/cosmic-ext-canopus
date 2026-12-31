@@ -101,7 +101,7 @@ printf 'made up\n' > "$LIVE/.cache/thumbnails/picture"
 git init -q "$LIVE/.cache/tool/project"
 printf 'work in progress\n' > "$LIVE/.cache/tool/project/idea.txt"
 
-RUNNER=(env -i PATH="$PATH" HOME="$LIVE" XDG_DATA_HOME="$WORK/data" XDG_CONFIG_HOME="$WORK/config"
+RUNNER=(env -i KUIPERBELT_LOG=stderr PATH="$PATH" HOME="$LIVE" XDG_DATA_HOME="$WORK/data" XDG_CONFIG_HOME="$WORK/config"
     XDG_CACHE_HOME="$WORK/cache" XDG_STATE_HOME="$WORK/state" XDG_RUNTIME_DIR="$WORK/run"
     BORG_BASE_DIR="$FIX/home/borg" DBUS_SESSION_BUS_ADDRESS="$BUS"
     DBUS_SYSTEM_BUS_ADDRESS="unix:path=$WORK/no-system-bus" LANG=en_US.UTF-8 TZ=UTC "$RUNNER_BIN")
@@ -167,7 +167,7 @@ printf '#!/bin/sh\necho "window token=$XDG_ACTIVATION_TOKEN" >> %q\necho $$ > %q
     "$WORK/opened.log" "$WORK/clicked.pid" "$APP_BIN" "$WORK/clicked-app.log" > "$WORK/stand-in/cosmic-ext-canopus"
 chmod +x "$WORK/stand-in/cosmic-ext-canopus"
 : > "$WORK/opened.log"
-env -i PATH="$WORK/stand-in:$PATH" HOME="$LIVE" XDG_DATA_HOME="$WORK/data" XDG_CONFIG_HOME="$WORK/config" \
+env -i KUIPERBELT_LOG=stderr PATH="$WORK/stand-in:$PATH" HOME="$LIVE" XDG_DATA_HOME="$WORK/data" XDG_CONFIG_HOME="$WORK/config" \
     XDG_CACHE_HOME="$WORK/cache" XDG_STATE_HOME="$WORK/state" XDG_RUNTIME_DIR="$WORK/run" WAYLAND_DISPLAY="$SOCK" \
     DBUS_SESSION_BUS_ADDRESS="$BUS" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$WORK/no-system-bus" BORG_BASE_DIR="$FIX/home/borg" \
     LANG=en_US.UTF-8 TZ=UTC "${IN[@]}" "$APPLET" > "$WORK/applet.log" 2>&1 &

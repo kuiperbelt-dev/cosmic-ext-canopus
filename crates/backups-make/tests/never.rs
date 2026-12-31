@@ -208,3 +208,33 @@ fn a_run_waits_while_pika_backs_up_to_the_same_place() {
     assert_eq!(status.state, State::Held(backups_import::Program::Pika));
     assert_eq!(rig.fake.count(Op::Create), 0);
 }
+
+#[test]
+fn nothing_the_user_asked_for_goes_while_the_backups_are_damaged() {
+    let mut rig = Rig::new();
+    let damage = Error::Damaged {
+        detail: "made up".into(),
+    };
+    rig.fake.fail.push_back((Op::Check, damage));
+    rig.tick();
+    rig.later(HOUR);
+    let oldest = rig.fake.archives[0].id;
+    rig.edit(|set| set.unwanted = vec![oldest]);
+    let status = rig.later(5 * MINUTE);
+    assert_eq!(rig.ours().len(), 2);
+    assert!(status.deleted.is_empty());
+}
+
+#[test]
+fn a_backup_taken_back_while_the_runner_waits_stays() {
+    let mut rig = Rig::new();
+    rig.tick();
+    rig.later(HOUR);
+    let oldest = rig.fake.archives[0].id;
+    let file = rig.folders.settings();
+    let without = std::fs::read(&file).unwrap();
+    rig.edit(|set| set.unwanted = vec![oldest]);
+    rig.fake.during_list = Some(Box::new(move || std::fs::write(&file, &without).unwrap()));
+    rig.later(5 * MINUTE);
+    assert_eq!(rig.ours().len(), 2);
+}

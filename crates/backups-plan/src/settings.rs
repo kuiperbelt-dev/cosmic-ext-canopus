@@ -94,6 +94,9 @@ impl SetId {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Set {
     pub id: SetId,
+    /// Other ids this computer has used for the set. Their backups count as the set's.
+    #[serde(default)]
+    pub former: Vec<SetId>,
     /// A hash of the machine id of the computer that the set is for.
     pub machine: String,
     /// The host names this computer has had, as borg records them. The last is the one now.
@@ -135,6 +138,9 @@ pub struct Set {
     /// Backups dated in the future that the user said are not to count: see `counting`.
     #[serde(default)]
     pub not_counted: Vec<ArchiveId>,
+    /// Backups the user asked to have deleted. The runner deletes those that are ours and not the newest.
+    #[serde(default)]
+    pub unwanted: Vec<ArchiveId>,
 }
 
 impl Set {
@@ -142,6 +148,7 @@ impl Set {
     pub fn new(place: Place, roots: Vec<PathBuf>, machine: String, host: String) -> Set {
         Set {
             id: SetId::random(),
+            former: Vec::new(),
             machine,
             hosts: vec![host],
             prefix: "Backups".into(),
@@ -163,6 +170,7 @@ impl Set {
             empty_ok: Vec::new(),
             may_be_away: Vec::new(),
             not_counted: Vec::new(),
+            unwanted: Vec::new(),
         }
     }
 
@@ -176,6 +184,7 @@ impl Set {
             let digest = Sha256::digest(format!("{}\n{machine}", self.id.0));
             self.id = SetId::from_bytes(&digest);
             self.machine = machine.into();
+            self.former.clear();
             self.hosts.clear();
             changed = true;
         }
@@ -188,7 +197,8 @@ impl Set {
     }
 }
 
-/// A hash of this computer's machine id. `None` when it cannot be read.
+/// A hash of this computer's machine id. `None` when it cannot be read. Saved settings hold it: with other words in it,
+/// every computer would look like another one to its own backups.
 pub fn machine() -> Option<String> {
     let id = ["/etc/machine-id", "/var/lib/dbus/machine-id"]
         .iter()

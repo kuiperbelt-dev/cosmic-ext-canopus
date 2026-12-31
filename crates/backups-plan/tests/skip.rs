@@ -16,6 +16,7 @@ const FILES: &[&str] = &[
     "+.var/app/org.a/data/x",
     "+.var/app/org.a/config/x",
     "-.npm/_cacache/x",
+    "-.npm/_npx/1/node_modules/x",
     "-.cargo/registry/x",
     "+.cargo/credentials.toml",
     "+.cargo/bin/tool",
@@ -37,6 +38,10 @@ const FILES: &[&str] = &[
     "-.local/share/Trash/x",
     "-disk/.Trash-1000/x",
     "-code/p/node_modules/x",
+    "-code/p/.worktrees/w/node_modules/x",
+    "-node_modules/x",
+    "+.var/app/org.a/data/program/node_modules/x",
+    "+Games/fusion/drive_c/Program Files/node_modules/x",
     "-code/p/__pycache__/x",
     "+code/p/target/x",
     "+code/p/build/x",
@@ -186,7 +191,8 @@ fn a_repository_inside_a_skipped_folder_is_backed_up_all_the_same() {
         [
             ".cache/a (1)+[x]/repo/.git/HEAD",
             ".cache/a (1)+[x]/repo/file",
-            // A dependency folder of the repository's own is still left out.
+            // Below a hidden folder, node_modules may belong to an installed program.
+            ".cache/a (1)+[x]/repo/node_modules/dep",
             "code/node_modules/dep/.git/HEAD",
         ]
     );

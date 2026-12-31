@@ -1,15 +1,12 @@
 //! The window's loop: messages in, the model's work onto threads of its own.
 
-use backups_core::say;
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::os::unix::fs::MetadataExt;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use backups_core::{Secret, Time};
+use backups_core::Time;
 use cosmic::app::{Core, Task};
-use cosmic::iced::clipboard::mime::AsMimeTypes;
 use cosmic::iced::core::keyboard::{Key, Modifiers, key::Named};
 use cosmic::iced::event::{self, Event};
 use cosmic::iced::futures::StreamExt;
@@ -33,6 +30,7 @@ use cosmic_ext_parts::{drawer, search};
 use super::depth::{Depth, DepthMsg, time_key};
 use super::hand::{Hand, HandMsg};
 use super::keeping::keeping_id;
+use super::more::More;
 use super::scroll_to::ShowSection;
 
 /// Two clicks on a row this close together open it.
@@ -67,16 +65,23 @@ const LEFT_BY_ESCAPE: Duration = Duration::from_millis(150);
 /// How long a toast stays up.
 const TOAST_FOR: Duration = Duration::from_secs(10);
 
-/// A dropdown of the restore dialog: the choice of one item, or the one for all.
+/// A dropdown whose list is open: in the restore dialog the choice of one item or the one for all, on "What changed"
+/// one of the two sides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChoiceMenu {
     One(usize),
     All,
+    From,
+    To,
 }
 
 #[derive(Clone, Debug)]
 pub enum Message {
     ChoiceMenu(Option<ChoiceMenu>),
+    /// Opens or closes a menu of one backup.
+    More(Option<More>),
+    /// An entry of such a menu.
+    MorePick(Box<Msg>),
     ToastClose(ToastId),
     /// The magnifier of a narrow window.
     SearchButton,
@@ -113,9 +118,6 @@ pub enum Message {
     Poll,
     /// Looks for disks again.
     Disks,
-    /// The clipboard's recovery note has been there long enough.
-    ClearClipboard(Secret),
-    ClipboardNow(Secret, Option<String>),
     /// Handing the recovery key to the password manager.
     Hand(HandMsg),
     Depth(DepthMsg),
@@ -148,6 +150,7 @@ pub struct App {
     pub window_width: f32,
     pub window_height: f32,
     pub choice_menu: Option<ChoiceMenu>,
+    pub more: Option<More>,
     /// The main button of the dialog that is up.
     pub main_id: widget::Id,
     /// The field for a rule of the user's own.
@@ -189,27 +192,6 @@ fn nav() -> nav_bar::Model {
     nav
 }
 
-/// The clipboard gets the recovery note marked as a secret, which clipboard managers do not keep.
-pub(super) struct SecretText(pub(super) Secret);
-
-impl AsMimeTypes for SecretText {
-    fn available(&self) -> Cow<'static, [String]> {
-        Cow::Owned(vec![
-            "text/plain;charset=utf-8".to_owned(),
-            "UTF8_STRING".to_owned(),
-            "x-kde-passwordManagerHint".to_owned(),
-        ])
-    }
-
-    fn as_bytes(&self, mime_type: &str) -> Option<Cow<'static, [u8]>> {
-        Some(if mime_type == "x-kde-passwordManagerHint" {
-            Cow::Borrowed(b"secret".as_slice())
-        } else {
-            Cow::Owned(self.0.expose().to_vec())
-        })
-    }
-}
-
 /// A dialog with a main button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Dialog {
@@ -218,6 +200,7 @@ enum Dialog {
     Result,
     AskUndo,
     Ask,
+    Delete,
     Rule,
     /// Another program's backups.
     Other,
@@ -308,6 +291,7 @@ impl Application for App {
             window_width: 1100.0,
             window_height: 720.0,
             choice_menu: None,
+            more: None,
             main_id: widget::Id::new("main"),
             rule_id: widget::Id::new("rule"),
             password_id: widget::Id::new("server-password"),
@@ -331,7 +315,7 @@ impl Application for App {
         std::thread::spawn(move || engine.restorer().clean_up());
         let effects = app.model.start();
         let start = app.perform(effects);
-        say!("{} started", crate::clock());
+        cosmic_ext_log::debug!("window-ready", "The window started");
         let poll = Task::done(cosmic::Action::App(Message::Poll));
         let manager = ui::hand::look();
         (
@@ -420,6 +404,7 @@ impl Application for App {
             return Some(ui::setup::dialog(self));
         }
         if self.model.backups.ask.is_some()
+            || self.model.backups.delete.is_some()
             || self.model.backups.rule.is_some()
             || self.model.backups.other_open.is_some()
             || self.skipped_up()
@@ -487,7 +472,7 @@ impl App {
                 if matches!(msg, Msg::Search(SearchMsg::Close)) {
                     self.search_asked = false;
                 }
-                if matches!(msg, Msg::Restore(_)) {
+                if matches!(msg, Msg::Restore(_) | Msg::Compare(_)) {
                     self.choice_menu = None;
                 }
                 let effects = self.model.update(msg);
@@ -510,6 +495,25 @@ impl App {
                 let work = Task::batch([self.perform(effects), apps]);
                 let field = self.enter_setup_page(setup_page);
                 Task::batch([work, field, self.move_focus()])
+            }
+            Message::More(open) => {
+                self.more = open.filter(|menu| self.more != Some(*menu));
+                let Some(menu) = self.more else {
+                    return Task::none();
+                };
+                // The keyboard goes to the menu. A right click picks its row first.
+                let focus = drawn().chain(widget::button::focus(self.main_id.clone()));
+                match menu {
+                    More::Row(id) => {
+                        let pick = Msg::Browse(BrowseMsg::PickArchive(id));
+                        Task::batch([self.update(Message::Model(pick)), focus])
+                    }
+                    More::Heading => focus,
+                }
+            }
+            Message::MorePick(msg) => {
+                self.more = None;
+                self.update(Message::Model(*msg))
             }
             Message::ChoiceMenu(open) => {
                 self.choice_menu = open.filter(|menu| self.choice_menu != Some(*menu));
@@ -587,7 +591,11 @@ impl App {
             }
             Message::Link(url) => {
                 if let Err(e) = open::that_detached(url) {
-                    say!("{} no browser: {}", crate::clock(), e.kind());
+                    cosmic_ext_log::error!(
+                        "browser-failed",
+                        "The web page could not be opened: {:?}",
+                        e.kind()
+                    );
                 }
                 Task::none()
             }
@@ -620,16 +628,7 @@ impl App {
                 let place = set.map(|s| Box::new(s.place.clone()));
                 self.perform(vec![Effect::Backups(Work::Poll { theirs, place })])
             }
-            Message::ClearClipboard(note) => self.clear_clipboard(note),
             Message::Hand(msg) => self.hand_message(msg),
-            // Only if it is still ours.
-            Message::ClipboardNow(note, now) => {
-                if now.is_some_and(|text| text.as_bytes() == note.expose()) {
-                    cosmic::iced::clipboard::write(String::new())
-                } else {
-                    Task::none()
-                }
-            }
             Message::OpenPanelSettings => open_program("cosmic-settings panel-applet", Vec::new()),
             Message::Nothing => Task::none(),
         }
@@ -670,7 +669,11 @@ impl App {
             Effect::Toast(notice) => self.say(notice),
             Effect::OpenFolder(folder) => {
                 if let Err(e) = open::that_detached(folder) {
-                    eprintln!("{} no file manager: {}", crate::clock(), e.kind());
+                    cosmic_ext_log::error!(
+                        "file-manager-failed",
+                        "The folder could not be opened: {:?}",
+                        e.kind()
+                    );
                 }
                 Task::none()
             }
@@ -744,6 +747,7 @@ impl App {
                 Stage::Running(_) | Stage::Undoing(_) => None,
             },
             None if self.model.backups.ask.is_some() => Some(Dialog::Ask),
+            None if self.model.backups.delete.is_some() => Some(Dialog::Delete),
             None if self.model.backups.rule.is_some() => Some(Dialog::Rule),
             None if self.model.backups.other_open.is_some() => Some(Dialog::Other),
             None if self.skipped_up() => Some(Dialog::Skipped),
@@ -795,6 +799,9 @@ impl App {
         if self.model.backups.ask.is_some() {
             return self.update(Message::Model(Msg::Backups(BackupsMsg::ConfirmKeep(false))));
         }
+        if self.model.backups.delete.is_some() {
+            return self.update(Message::Model(Msg::Backups(BackupsMsg::Delete(false))));
+        }
         if self.model.backups.rule.is_some() {
             return self.update(Message::Model(Msg::Backups(BackupsMsg::SaveRule)));
         }
@@ -839,6 +846,10 @@ impl App {
             }
             Find => return self.open_search(),
             SelectAll => (screen == Screen::Browse).then_some(Msg::Browse(BrowseMsg::SelectAll)),
+            DeleteBackup => {
+                let shown = self.model.shown_to_delete();
+                shown.map(|id| Msg::Backups(BackupsMsg::DeleteAsk(id)))
+            }
             Hidden => Some(Msg::ShowHidden(!self.model.settings.show_hidden)),
             History3d => {
                 self.model.settings.history_3d = !self.model.settings.history_3d;
@@ -846,25 +857,39 @@ impl App {
             }
             Settings => return self.update(Message::ToggleDrawer(Drawer::Settings)),
             InstalledApps => return self.update(Message::ToggleDrawer(Drawer::Apps)),
+            WhatChanged => self
+                .model
+                .browse
+                .archive
+                .filter(|_| screen == Screen::Browse)
+                .map(|id| Msg::Compare(CompareMsg::Open(id))),
             Shortcuts => return self.update(Message::ToggleDrawer(Drawer::Shortcuts)),
             About => return self.update(Message::ToggleDrawer(Drawer::About)),
             Up | Down => {
                 let by = if command == Up { -1 } else { 1 };
-                match screen {
-                    Screen::Browse => Some(Msg::Browse(BrowseMsg::Move(by))),
-                    Screen::Versions => Some(Msg::Versions(VersionsMsg::Move(by))),
-                    Screen::Search => Some(Msg::Search(SearchMsg::Move(by))),
-                    _ => None,
-                }
+                let msg = match screen {
+                    Screen::Browse => Msg::Browse(BrowseMsg::Move(by)),
+                    Screen::Versions => Msg::Versions(VersionsMsg::Move(by)),
+                    Screen::Compare => Msg::Compare(CompareMsg::Move(by)),
+                    Screen::Search => Msg::Search(SearchMsg::Move(by)),
+                    _ => return Task::none(),
+                };
+                let work = self.update(Message::Model(msg));
+                let scroll = drawn().chain(cosmic::iced::advanced::widget::operate(
+                    ShowSection::marked(),
+                ));
+                return Task::batch([work, scroll]);
             }
             Open => match screen {
                 Screen::Browse => Some(Msg::Browse(BrowseMsg::OpenCursor)),
                 Screen::Search => Some(Msg::Search(SearchMsg::OpenCursor)),
+                Screen::Compare => Some(Msg::Compare(CompareMsg::ShowCursor)),
                 _ => None,
             },
             Parent => match screen {
                 Screen::Browse => Some(Msg::Browse(BrowseMsg::Up)),
                 Screen::Versions => Some(Msg::Versions(VersionsMsg::Back)),
+                Screen::Compare => Some(Msg::Compare(CompareMsg::Back)),
                 _ => None,
             },
             Check => (screen == Screen::Browse).then_some(Msg::Browse(BrowseMsg::ToggleCursor)),
@@ -973,7 +998,7 @@ impl App {
         self.model.library.is_some()
             && matches!(
                 self.model.screen,
-                Screen::Browse | Screen::Versions | Screen::Search
+                Screen::Browse | Screen::Versions | Screen::Search | Screen::Compare
             )
     }
 
@@ -1025,7 +1050,7 @@ impl App {
     /// The narrowest the page on screen should get beside the drawer.
     fn needs(&self) -> f32 {
         match self.model.screen {
-            Screen::Browse | Screen::Versions | Screen::Search => PAST_NEEDS,
+            Screen::Browse | Screen::Versions | Screen::Search | Screen::Compare => PAST_NEEDS,
             _ => PAGE_NEEDS,
         }
     }
@@ -1051,7 +1076,7 @@ impl App {
         if self.menus.escape(captured) {
             return Task::none();
         }
-        if self.choice_menu.take().is_some() {
+        if self.choice_menu.take().is_some() || self.more.take().is_some() {
             return Task::none();
         }
         let model = &self.model;
@@ -1061,6 +1086,8 @@ impl App {
             Msg::Setup(SetupMsg::Repair(false))
         } else if model.backups.ask.is_some() {
             Msg::Backups(BackupsMsg::ConfirmKeep(false))
+        } else if model.backups.delete.is_some() {
+            Msg::Backups(BackupsMsg::Delete(false))
         } else if model.backups.rule.is_some() {
             Msg::Backups(BackupsMsg::CloseRule)
         } else if model.backups.other_open.is_some() {
@@ -1091,6 +1118,7 @@ impl App {
             match model.screen {
                 Screen::Setup if busy => Msg::Setup(SetupMsg::Cancel),
                 Screen::Versions => Msg::Versions(VersionsMsg::Back),
+                Screen::Compare => Msg::Compare(CompareMsg::Back),
                 Screen::Search => Msg::Search(SearchMsg::Close),
                 Screen::Setup => Msg::Setup(SetupMsg::Back),
                 Screen::New => Msg::New(NewMsg::Back),
@@ -1229,8 +1257,8 @@ fn open_program(exec: &'static str, args: Vec<String>) -> Task<Message> {
     cosmic::task::future(async move {
         let program = CustomExecutable::new(exec.to_owned(), exec.to_owned());
         let started = Launcher::new(&program).spawn_detached(&args).await;
-        if let Err(e) = started {
-            say!("{} no program: {e}", crate::clock());
+        if started.is_err() {
+            cosmic_ext_log::error!("program-failed", "A program could not be started");
         }
         Message::Nothing
     })

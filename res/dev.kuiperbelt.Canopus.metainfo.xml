@@ -87,6 +87,11 @@
   </provides>
 
   <releases>
+    <release version="0.2.0" date="2026-12-30">
+      <description>
+        <p>See what changed between two backups, and delete a single backup. Past backups open quickly with millions of files, and installed programs are backed up whole.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-29">
       <description>
         <p>First version. Back up on a schedule with BorgBackup, see folders as they were, and restore files with Undo.</p>

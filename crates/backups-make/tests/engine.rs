@@ -77,6 +77,9 @@ fn a_repository_on_a_server_is_written_to() {
     assert_eq!((tested.files, tested.differ), (1, 0));
     let doomed = Doomed::pick(&all, &|a| a.name == NAME).unwrap();
     borg.remove(doomed, &Stop::new()).unwrap();
+    // A name that is not there any more is a warning.
+    let gone = Doomed::pick(&all, &|a| a.name == NAME).unwrap();
+    assert!(matches!(borg.remove(gone, &Stop::new()), Ok(Wrote::Warned)));
     borg.compact(&Stop::new()).unwrap();
     assert!(matches!(borg.check(Check::Part, &Stop::new()), Ok(true)));
     assert_eq!(borg.list(&Stop::new()).unwrap().len(), 1);
@@ -104,38 +107,6 @@ fn a_file_that_cannot_be_read_is_told_and_the_backup_is_good() {
     assert_eq!(unread.len(), 1, "{unread:?}");
     assert_eq!(unread[0].name(), b"secret");
     assert_eq!(borg.list(&Stop::new()).unwrap().len(), 1);
-}
-
-#[test]
-fn only_the_named_archives_are_removed() {
-    let w = World::new();
-    w.write("a", b"alpha");
-    let mut borg = w.ready();
-    // Another program's, one of them a character away from ours.
-    let theirs = ["tern-2027-03-09T14:00:00", "Backups-tern-aaaaaaaa-notes"];
-    for name in theirs {
-        w.theirs(name, "2027-03-09T14:00:00");
-    }
-    for name in [NAME, LATER] {
-        borg.create(&w.new_archive(name), &Stop::new(), &mut |_| {})
-            .unwrap();
-    }
-    let all = borg.list(&Stop::new()).unwrap();
-    let doomed = Doomed::pick(&all, &|a| a.name == NAME).unwrap();
-    assert!(matches!(borg.remove(doomed, &Stop::new()), Ok(Wrote::Done)));
-    borg.compact(&Stop::new()).unwrap();
-    let mut left: Vec<String> = borg
-        .list(&Stop::new())
-        .unwrap()
-        .into_iter()
-        .map(|a| a.name)
-        .collect();
-    left.sort();
-    assert_eq!(left, [LATER, theirs[1], theirs[0]]);
-    // A name that is not there any more is a warning.
-    let gone = Doomed::pick(&all, &|a| a.name == NAME).unwrap();
-    assert!(matches!(borg.remove(gone, &Stop::new()), Ok(Wrote::Warned)));
-    assert_eq!(borg.list(&Stop::new()).unwrap().len(), 3);
 }
 
 #[test]

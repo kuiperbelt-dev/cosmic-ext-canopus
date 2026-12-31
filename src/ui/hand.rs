@@ -1,11 +1,14 @@
 //! The recovery key handed to the password manager on this computer: the key is copied and the program opened. Nothing
 //! is put into its vault from here.
 
-use std::time::Duration;
+use std::borrow::Cow;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
-use backups_core::{Secret, say};
+use backups_core::Secret;
 use backups_import::{Homes, Manager, password_manager};
 use cosmic::Task;
+use cosmic::iced::clipboard::mime::AsMimeTypes;
 use cosmic::iced::platform_specific::shell::commands::activation;
 use cosmic::widget::{self, button, column, row};
 use cosmic::{Element, theme};
@@ -21,6 +24,10 @@ use crate::model::{Msg, NewMsg};
 const COPIED_FOR: Duration = Duration::from_secs(60);
 /// And where a vault has to be unlocked and an entry made first.
 const HANDED_FOR: Duration = Duration::from_secs(5 * 60);
+/// Nothing pastes this soon after the button. What reads then is a clipboard manager that would keep the key.
+const TOO_SOON: Duration = Duration::from_secs(1);
+/// How long the key can be pasted again after the first time.
+const PASTED_FOR: Duration = Duration::from_secs(20);
 /// How long the compositor has to give a token before the program is started without one.
 const TOKEN_WAIT: Duration = Duration::from_millis(200);
 
@@ -57,9 +64,6 @@ pub struct Hand {
     theirs: Theirs,
     /// Waits for its token.
     launch: Option<Manager>,
-    focused: bool,
-    /// Its time on the clipboard ran out while another window had the keyboard, when it cannot be taken back.
-    overdue: Option<Secret>,
 }
 
 impl Default for Hand {
@@ -72,8 +76,6 @@ impl Default for Hand {
             place: String::new(),
             theirs: Theirs::Offered,
             launch: None,
-            focused: true,
-            overdue: None,
         }
     }
 }
@@ -134,10 +136,40 @@ pub fn look() -> Task<cosmic::Action<Message>> {
     })
 }
 
-/// Clears the clipboard if it still holds `note`.
-fn clear(note: Secret) -> Task<cosmic::Action<Message>> {
-    cosmic::iced::clipboard::read()
-        .map(move |now| cosmic::Action::App(Message::ClipboardNow(note.clone(), now)))
+/// A key or password on the clipboard. It is handed out at each paste, so it can be withheld at any time, also while
+/// another window has the keyboard. Clipboard managers that respect the mark do not read it at all.
+struct Copied {
+    note: Secret,
+    at: Instant,
+    lasts: Duration,
+    pasted: OnceLock<Instant>,
+}
+
+impl Copied {
+    /// Whether whoever reads it `now` gets it.
+    fn given(&self, now: Instant) -> bool {
+        let age = now.duration_since(self.at);
+        (TOO_SOON..self.lasts).contains(&age)
+            && now.duration_since(*self.pasted.get_or_init(|| now)) < PASTED_FOR
+    }
+}
+
+impl AsMimeTypes for Copied {
+    fn available(&self) -> Cow<'static, [String]> {
+        Cow::Owned(vec![
+            "text/plain;charset=utf-8".to_owned(),
+            "UTF8_STRING".to_owned(),
+            "x-kde-passwordManagerHint".to_owned(),
+        ])
+    }
+
+    fn as_bytes(&self, mime_type: &str) -> Option<Cow<'static, [u8]>> {
+        if mime_type == "x-kde-passwordManagerHint" {
+            return Some(Cow::Borrowed(b"secret"));
+        }
+        self.given(Instant::now())
+            .then(|| Cow::Owned(self.note.expose().to_vec()))
+    }
 }
 
 /// Starts the manager as the desktop would, with a token so that its window comes to the front.
@@ -147,8 +179,11 @@ fn start(manager: Manager, token: Option<String>) -> Task<cosmic::Action<Message
         let token = token.map(|token| ("XDG_ACTIVATION_TOKEN".to_owned(), token));
         let launcher = Launcher::new(&program).env_vars(token);
         let started = launcher.spawn_detached(&[] as &[&str]).await;
-        if let Err(e) = &started {
-            say!("{} no password manager: {e}", crate::clock());
+        if started.is_err() {
+            cosmic_ext_log::warning!(
+                "password-manager-failed",
+                "The password manager could not be opened"
+            );
         }
         Message::Hand(HandMsg::Opened(started.is_ok()))
     })
@@ -175,20 +210,15 @@ impl App {
             }
             HandMsg::Opened(started) => self.hand.failed = !started,
             HandMsg::Focused(focused) => {
-                self.hand.focused = focused;
-                if !focused {
-                    return Task::none();
-                }
                 // It may have been installed or started since.
-                let overdue = self.hand.overdue.take().map_or_else(Task::none, clear);
-                return Task::batch([overdue, look()]);
+                return if focused { look() } else { Task::none() };
             }
             HandMsg::TheirsSaved => self.hand.theirs = Theirs::Saved,
         }
         Task::none()
     }
 
-    /// The note goes on the clipboard, marked secret, and is cleared later. For the manager it also opens.
+    /// The note goes on the clipboard, marked secret, for a while. For the manager it also opens.
     pub(super) fn copy_note(&mut self, note: Secret) -> Task<cosmic::Action<Message>> {
         let manager = self.hand.manager.clone().filter(|_| self.hand.pressed);
         (self.hand.pressed, self.hand.failed) = (false, false);
@@ -202,14 +232,12 @@ impl App {
             Some(_) => HANDED_FOR,
             None => COPIED_FOR,
         };
-        let later = note.clone();
-        let mut tasks = vec![
-            cosmic::iced::clipboard::write_data(super::app::SecretText(note)),
-            Task::future(async move {
-                tokio::time::sleep(lasts).await;
-                cosmic::Action::App(Message::ClearClipboard(later))
-            }),
-        ];
+        let mut tasks = vec![cosmic::iced::clipboard::write_data(Copied {
+            note,
+            at: Instant::now(),
+            lasts,
+            pasted: OnceLock::new(),
+        })];
         if let Some(manager) = manager {
             self.hand.launch = Some(manager);
             let window = cosmic::Application::core(self).main_window_id();
@@ -223,14 +251,6 @@ impl App {
             }));
         }
         Task::batch(tasks)
-    }
-
-    pub(super) fn clear_clipboard(&mut self, note: Secret) -> Task<cosmic::Action<Message>> {
-        if self.hand.focused {
-            return clear(note);
-        }
-        self.hand.overdue = Some(note);
-        Task::none()
     }
 }
 

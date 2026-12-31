@@ -7,7 +7,9 @@ use cosmic::{Element, theme};
 use backups_core::{Difference, Kind, Time};
 
 use super::app::{App, Message};
-use super::pieces::{back_button, working, working_bar};
+use super::more;
+use super::pieces::{back_button, check_place, segment, working, working_bar};
+use super::scroll_to::marked_row;
 use super::style::{self, Tone, caption, card, line};
 use crate::fl;
 use crate::keys::Command;
@@ -78,9 +80,8 @@ fn switch<'a>(app: &'a App) -> Element<'a, Message> {
     } else {
         fl!("depth-too-small")
     };
-    button::icon(widget::icon::from_name(icon).size(16))
+    button::icon(widget::icon::from_name(icon))
         .class(theme::Button::Standard)
-        .padding(theme::spacing().space_xxs)
         .name(name)
         .tooltip(tip)
         .on_press_maybe(room.then_some(Message::Command(Command::History3d)))
@@ -96,7 +97,9 @@ fn crumbs<'a>(app: &'a App) -> Element<'a, Message> {
             line = line.push(caption("›"));
         }
         line = line.push(if n == last {
-            Element::from(widget::container(widget::text::heading(name)).padding([4, 8]))
+            let sp = theme::spacing();
+            let here = widget::container(widget::text::heading(name));
+            Element::from(here.padding([sp.space_xxxs, sp.space_xxs]))
         } else {
             button::text(name)
                 .on_press(Message::Model(Msg::Browse(BrowseMsg::Folder(path))))
@@ -123,7 +126,7 @@ fn heading<'a>(app: &'a App) -> Element<'a, Message> {
         .push(widget::text::title3(title))
         .push(crumbs(app))
         .width(Length::Fill);
-    let mut steps = row::with_capacity(6)
+    let mut steps = row::with_capacity(7)
         .spacing(sp.space_xs)
         .align_y(Alignment::Center);
     if app.page_width() >= NAMED_STEPS {
@@ -171,7 +174,7 @@ fn heading<'a>(app: &'a App) -> Element<'a, Message> {
             in_files.map(|m| Message::Model(Msg::Browse(m))),
         )
     });
-    steps = steps.push(switch(app));
+    steps = steps.push(switch(app)).push(more::heading_button(app));
     if app.page_width() < BESIDE {
         column::with_capacity(2)
             .spacing(sp.space_xxs)
@@ -270,15 +273,17 @@ pub(super) fn folder_list<'a>(
         }
         Some(text) => empty::page("folder-symbolic", text).view(),
         None => {
-            let mut rows = column::with_capacity(browse.rows.len()).spacing(2);
+            let mut rows = column::with_capacity(browse.rows.len()).spacing(sp.space_xxxs / 2);
             for (n, r) in browse.rows.iter().enumerate() {
                 let name = r.name();
                 let checked = browse.checked.contains(&r.entry.path);
                 let check: Element<'a, Message> = if r.in_backup() {
-                    widget::checkbox(checked)
+                    let toggle = Message::Model(Msg::Browse(BrowseMsg::Toggle(n)));
+                    let press = toggle.clone();
+                    let mark = widget::checkbox(checked)
                         .name(fl!("select-name", name = name.clone()))
-                        .on_toggle(move |_| Message::Model(Msg::Browse(BrowseMsg::Toggle(n))))
-                        .into()
+                        .on_toggle(move |_| press.clone());
+                    check_place(mark, toggle)
                 } else {
                     widget::Space::new().into()
                 };
@@ -317,20 +322,23 @@ pub(super) fn folder_list<'a>(
                     caption(when),
                     badge(r.difference),
                 );
-                rows = rows.push(
+                let marked = pointed && n == browse.cursor;
+                rows = rows.push(marked_row(
                     cosmic::iced::widget::Stack::new()
                         .push(style::row_button(
                             cells,
-                            checked || pointed && n == browse.cursor,
+                            checked || marked,
                             spoken,
                             Message::Row(n),
                         ))
                         .push(
+                            // The mark stands where the header's check column is.
                             widget::container(check)
-                                .padding([0, sp.space_xs])
+                                .padding([0, sp.space_xs.saturating_sub(4)])
                                 .center_y(Length::Fill),
                         ),
-                );
+                    marked,
+                ));
             }
             widget::scrollable(rows).height(Length::Fill).into()
         }
@@ -381,7 +389,7 @@ pub(super) fn folder_list<'a>(
 fn times<'a>(app: &'a App, width: Length) -> Element<'a, Message> {
     let sp = theme::spacing();
     let model = &app.model;
-    let mut list = column::with_capacity(16).spacing(2);
+    let mut list = column::with_capacity(16).spacing(sp.space_xxxs / 2);
     list = list.push(
         widget::container(
             column::with_capacity(2)
@@ -415,12 +423,26 @@ fn times<'a>(app: &'a App, width: Length) -> Element<'a, Message> {
                     (true, true) => fl!("moment-changed", when = moment.label.clone()),
                     (true, false) => fl!("moment-same", when = moment.label.clone()),
                 };
-                list = list.push(style::row_button(
+                let (text, spoken) = match model.deleting(moment.archive) {
+                    None => (text, spoken),
+                    Some(waits) => {
+                        let said = if waits {
+                            fl!("delete-waits")
+                        } else {
+                            fl!("deleting")
+                        };
+                        let spoken = format!("{spoken}, {said}");
+                        let lines = column::with_capacity(2).push(text).push(caption(said));
+                        (lines.into(), spoken)
+                    }
+                };
+                let row = style::row_button(
                     widget::container(text).width(Length::Fill),
                     model.browse.archive == Some(moment.archive),
                     spoken,
                     Message::Model(Msg::Browse(BrowseMsg::PickArchive(moment.archive))),
-                ));
+                );
+                list = list.push(more::row(app, moment.archive, row));
             }
         }
     }
@@ -527,7 +549,7 @@ pub fn versions(app: &App) -> Element<'_, Message> {
         )
         .push(restore);
 
-    let mut list = column::with_capacity(view.rows.len() + 3).spacing(2);
+    let mut list = column::with_capacity(view.rows.len() + 3).spacing(sp.space_xxxs / 2);
     let now = match view.current {
         Some(current) => fl!(
             "now-size",
@@ -639,14 +661,12 @@ pub fn search(app: &App) -> Element<'_, Message> {
             )
         })
         .unwrap_or_default();
-    let filter = |label: String, filter: Filter| -> Element<'_, Message> {
-        button::custom(widget::text::body(label.clone()))
-            .class(theme::Button::ListItem(style::row_radius()))
-            .selected(search.filter == filter)
-            .name(label)
-            .padding([sp.space_xxs, sp.space_s])
-            .on_press(Message::Model(Msg::Search(SearchMsg::Filter(filter))))
-            .into()
+    let filter = |label: String, filter: Filter| {
+        segment(
+            label,
+            search.filter == filter,
+            Message::Model(Msg::Search(SearchMsg::Filter(filter))),
+        )
     };
     let names = column::with_capacity(2)
         .push(widget::text::title3(title))
@@ -698,7 +718,7 @@ pub fn search(app: &App) -> Element<'_, Message> {
         caption(fl!("column-versions")),
         caption(fl!("column-now")),
     );
-    let mut rows = column::with_capacity(shown.len() + 1).spacing(2);
+    let mut rows = column::with_capacity(shown.len() + 1).spacing(sp.space_xxxs / 2);
     for (n, (found, now)) in shown.iter().enumerate() {
         let name = String::from_utf8_lossy(found.entry.name()).into_owned();
         let folder = model
@@ -723,12 +743,9 @@ pub fn search(app: &App) -> Element<'_, Message> {
             caption(found.versions.to_string()),
             badge(*now),
         );
-        rows = rows.push(style::row_button(
-            cells,
-            n == search.cursor,
-            spoken,
-            Message::Row(n),
-        ));
+        let marked = n == search.cursor;
+        let row = style::row_button(cells, marked, spoken, Message::Row(n));
+        rows = rows.push(marked_row(row, marked));
     }
     if search.hits.as_ref().is_some_and(|h| h.results.more) {
         rows = rows.push(caption(fl!("search-more")));

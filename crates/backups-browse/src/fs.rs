@@ -1,6 +1,5 @@
 //! The answers to the kernel.
 
-use backups_core::say;
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
@@ -8,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use backups_core::{ArchiveId, BackupPath, Cancel, Error, Result, clock};
+use backups_core::{ArchiveId, BackupPath, Cancel, Error, Result};
 use fuser::{
     AccessFlags, Errno, FileHandle, FileType, Filesystem, FopenFlags, Generation, INodeNo,
     InitFlags, KernelConfig, LockOwner, OpenFlags, ReplyAttr, ReplyData, ReplyDirectory,
@@ -166,7 +165,16 @@ fn errno(e: &Error) -> Errno {
 /// Notes what is no plain answer about a name.
 fn failed(e: &Error) -> Errno {
     if !matches!(e, Error::NoSuchPath | Error::Canceled) {
-        say!("{} not read: {}", clock(), e.code());
+        // Once: a reader may ask for thousands of files.
+        static TOLD: std::sync::Once = std::sync::Once::new();
+        TOLD.call_once(|| {
+            cosmic_ext_log::error!(
+                "read-failed",
+                "A file of a past backup could not be read: {}",
+                e.code()
+            )
+        });
+        cosmic_ext_log::debug!("read-failed", "Not read: {}", e.code());
     }
     errno(e)
 }

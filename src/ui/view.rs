@@ -41,6 +41,8 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
         item(Command::Undo, app.model.undoable.is_some()),
         Item::Divider,
         item(Command::SelectAll, app.model.screen == Screen::Browse),
+        item(Command::DeleteBackup, app.model.shown_to_delete().is_some()),
+        Item::Divider,
         item(Command::Find, open),
     ];
     let view = vec![
@@ -62,6 +64,10 @@ pub fn header_start(app: &App) -> Vec<Element<'_, Message>> {
             item(Command::History3d, false)
         },
         Item::Divider,
+        item(
+            Command::WhatChanged,
+            app.model.screen == Screen::Browse && app.model.browse.archive.is_some(),
+        ),
         item(Command::InstalledApps, app.searchable()),
         Item::Divider,
         item(Command::Settings, true),
@@ -246,6 +252,7 @@ pub fn content(app: &App) -> Element<'_, Message> {
         Screen::Bring => return super::bring::view(app),
         Screen::Browse => super::browse::page(app),
         Screen::Versions => super::browse::versions(app),
+        Screen::Compare => super::compare::page(app),
         Screen::Search => super::browse::search(app),
     };
     let mut content = column::with_capacity(3)

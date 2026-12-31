@@ -7,9 +7,8 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use backups_core::Cancel;
-use regex::bytes::Regex;
 
-use crate::pattern::matcher;
+use crate::pattern::{Matcher, matcher};
 use crate::skip::{ENVIRONMENT, relative, tagged, user_lines};
 use crate::{Group, Mounts, Skip, real};
 
@@ -97,23 +96,55 @@ pub fn takes_files_of(
     mounts: &Mounts,
     inside: &Path,
 ) -> Option<bool> {
-    let root = roots.iter().filter(|r| inside.starts_with(r));
-    let root = root.max_by_key(|r| r.as_os_str().len())?;
+    let root = holder(roots, inside)?;
     let (send, _) = mpsc::channel();
     let cancel = Cancel::new();
     let mut walk = Walk::new(skip, home, roots, mounts, &cancel, send);
     walk.first = true;
-    let but = walk.matching(root).map(|(i, _)| i).collect();
-    let mut way: Vec<&Path> = inside.ancestors().take_while(|a| a != root).collect();
-    way.reverse();
-    for folder in way {
-        let to = walk.goes(folder, To::Included, &but);
-        if walk.marked(folder, to) != To::Included {
-            return None;
-        }
-    }
+    let but = walk.way_to(root, inside)?;
     walk.folder(inside, To::Included, &but);
     Some(walk.sizes.included.files > 0)
+}
+
+/// The chosen folder that `inside` is in.
+fn holder<'a>(roots: &'a [PathBuf], inside: &Path) -> Option<&'a PathBuf> {
+    let holding = roots.iter().filter(|r| inside.starts_with(r));
+    holding.max_by_key(|r| r.as_os_str().len())
+}
+
+/// Tells `found` each file and link that a backup of the chosen folders takes below the folder `inside`, with its
+/// size. All as `real` has them. The calling thread gets the lowest priority and keeps it.
+pub fn files_below(
+    skip: &Skip,
+    home: &Path,
+    roots: &[PathBuf],
+    mounts: &Mounts,
+    inside: &Path,
+    cancel: &Cancel,
+    found: &mut dyn FnMut(&Path, u64),
+) {
+    give_way();
+    let roots: Vec<PathBuf> = roots.iter().filter_map(|r| real(r)).collect();
+    let roots = &roots[..];
+    let Some(inside) = real(inside) else {
+        return;
+    };
+    let inside = &inside;
+    let (send, _) = mpsc::channel();
+    let mut walk = Walk::new(skip, home, roots, mounts, cancel, send);
+    walk.found = Some(found);
+    match holder(roots, inside) {
+        Some(root) => {
+            if let Some(but) = walk.way_to(root, inside) {
+                walk.folder(inside, To::Included, &but);
+            }
+        }
+        None => {
+            for root in roots.iter().filter(|r| r.starts_with(inside)) {
+                walk.root(root);
+            }
+        }
+    }
 }
 
 /// The calling thread gets the lowest priority. It stays so, which is why the walk has a thread of its own.
@@ -136,9 +167,12 @@ enum To {
     Nowhere,
 }
 
+/// Told a file of the backup and its size.
+type Found<'a> = &'a mut dyn FnMut(&Path, u64);
+
 struct Walk<'a> {
     /// The user's rules, then those of the groups that are on, and where they put what they match.
-    rules: Vec<(To, Regex)>,
+    rules: Vec<(To, Matcher)>,
     roots: &'a [PathBuf],
     /// Ends at the first file of the backup.
     first: bool,
@@ -151,6 +185,8 @@ struct Walk<'a> {
     /// Files with more than one name that were counted.
     linked: HashSet<(u64, u64)>,
     sizes: Sizes,
+    /// Told the files of the backup one by one.
+    found: Option<Found<'a>>,
 }
 
 impl<'a> Walk<'a> {
@@ -181,7 +217,23 @@ impl<'a> Walk<'a> {
             told: Instant::now(),
             linked: HashSet::new(),
             sizes: Sizes::default(),
+            found: None,
         }
+    }
+
+    /// Which rules do not hold on the way from the chosen folder `root` to `inside` it; `None` when the rules leave
+    /// `inside` out.
+    fn way_to(&mut self, root: &Path, inside: &Path) -> Option<HashSet<usize>> {
+        let but = self.matching(root).map(|(i, _)| i).collect();
+        let mut way: Vec<&Path> = inside.ancestors().take_while(|a| *a != root).collect();
+        way.reverse();
+        for folder in way {
+            let to = self.goes(folder, To::Included, &but);
+            if self.marked(folder, to) != To::Included {
+                return None;
+            }
+        }
+        Some(but)
     }
 
     /// A chosen folder: what would leave it out does not hold in it.
@@ -240,9 +292,15 @@ impl<'a> Walk<'a> {
         if meta.is_dir() {
             let to = self.marked(path, to);
             self.folder(path, to, but);
-        } else if meta.is_file()
-            && (meta.nlink() < 2 || self.linked.insert((meta.dev(), meta.ino())))
+            return;
+        }
+        if to == To::Included
+            && (meta.is_file() || meta.is_symlink())
+            && let Some(found) = &mut self.found
         {
+            found(path, meta.len());
+        }
+        if meta.is_file() && (meta.nlink() < 2 || self.linked.insert((meta.dev(), meta.ino()))) {
             self.count(to, meta.len());
         }
     }

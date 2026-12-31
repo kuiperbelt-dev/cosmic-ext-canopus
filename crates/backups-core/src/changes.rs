@@ -277,16 +277,23 @@ pub(crate) fn prune(t: &Transaction, series: i64, gone: &[i64]) -> Result<()> {
 fn forget_paths(t: &Transaction, paths: HashSet<i64>) -> Result<()> {
     let mut used = t.prepare("SELECT 1 FROM version WHERE path = ?1 UNION ALL SELECT 1 FROM path WHERE parent = ?1 LIMIT 1")?;
     let mut delete = t.prepare("DELETE FROM path WHERE id = ? RETURNING parent")?;
+    // Named one by one, the series let `change` and `total` be searched by their keys and not from start to end.
+    let series: Vec<i64> = t
+        .prepare("SELECT id FROM series")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changes = t.prepare("DELETE FROM change WHERE series = ? AND folder = ?")?;
+    let mut totals = t.prepare("DELETE FROM total WHERE series = ? AND folder = ?")?;
     for path in paths {
         let mut at = path;
         while at != ROOT && !used.exists([at])? {
             let Some(parent) = delete.query_row([at], |r| r.get(0)).optional()? else {
                 break;
             };
-            t.prepare_cached("DELETE FROM change WHERE folder = ?")?
-                .execute([at])?;
-            t.prepare_cached("DELETE FROM total WHERE folder = ?")?
-                .execute([at])?;
+            for series in &series {
+                changes.execute([series, &at])?;
+                totals.execute([series, &at])?;
+            }
             at = parent;
         }
     }

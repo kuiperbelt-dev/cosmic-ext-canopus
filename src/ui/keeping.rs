@@ -7,7 +7,7 @@ use cosmic::{Element, theme};
 use backups_plan::{ALL, Keep, Maker};
 
 use super::app::{App, Message};
-use super::pieces::{arrow_row, key_row, main_height, schedule_rows};
+use super::pieces::{arrow_row, key_row, schedule_rows};
 use super::style::caption;
 use crate::files_menu::State;
 use crate::fl;
@@ -217,9 +217,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     } else if set_up && !model.backups.broken {
         // Where the schedule would be: who backs up now, and the way to have it done here.
         let (title, act) = model.made_elsewhere();
-        let turn_on = button::suggested(act.words())
-            .height(main_height())
-            .on_press(msg(BackupsMsg::MadeByUs(true)));
+        let turn_on = button::suggested(act.words()).on_press(msg(BackupsMsg::MadeByUs(true)));
         let item = column::with_capacity(2)
             .spacing(theme::spacing().space_xxs)
             .push(widget::text::body(title))

@@ -75,6 +75,15 @@ fn an_earlier_host_name_still_counts() {
 fn a_copied_home_starts_its_own_set() {
     let mut set = set();
     let old = archive_name(&set, at("2027-03-10T14:00:05Z"));
+    let of_former = archive(
+        2,
+        "Backups-laptop-aaaaaaaa-2027-03-10T14:00:05",
+        "laptop",
+        at("2027-03-10T14:00:05Z"),
+    );
+    assert!(!is_ours(&set, &of_former));
+    set.former = vec![SetId("aaaaaaaa".into())];
+    assert!(is_ours(&set, &of_former));
     let original = set.clone();
     assert!(!set.claim("machine-one", "laptop"));
     assert_eq!(set, original);
@@ -84,6 +93,7 @@ fn a_copied_home_starts_its_own_set() {
     assert_eq!(set.id.0.len(), 8);
     let theirs = archive(1, &old, "laptop", at("2027-03-10T14:00:05Z"));
     assert!(!is_ours(&set, &theirs), "the old archives stay");
+    assert!(!is_ours(&set, &of_former), "and those of its earlier ids");
     // The same every time, so that nothing has to be written.
     let mut again = original.clone();
     again.claim("machine-two", "laptop");

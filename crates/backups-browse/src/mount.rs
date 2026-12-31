@@ -1,6 +1,5 @@
 //! Where the file system is mounted, and when it ends.
 
-use backups_core::say;
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{Read, Seek, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -9,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use backups_core::{AppDirs, Cancel, Error, Location, Result, Session, clock, exec};
+use backups_core::{AppDirs, Cancel, Error, Location, Result, Session, exec};
 use backups_plan::Mounts;
 use backups_plan::sleep::Holds;
 use fuser::{BackgroundSession, Config, MountOption, SessionACL};
@@ -308,7 +307,11 @@ impl Mounted {
         self.end.cancel();
         if let Err(e) = self.session.umount_and_join() {
             // Detached all the same; the connection ends with this process.
-            say!("{} still in use: {}", clock(), e.kind());
+            cosmic_ext_log::warning!(
+                "still-mounted",
+                "The folder of a past backup is still in use: {:?}",
+                e.kind()
+            );
         }
         let _ = fs::remove_dir(&self.point);
         let _ = fs::remove_file(agreement(&self.point));

@@ -116,9 +116,9 @@ pause, unless openings are slow. On a server a new transaction cannot be seen, s
 
 ### What is recorded
 
-`~/.local/state/cosmic-ext-canopus/reading.log` gets a line for each reading: date and time, how many archives, how long,
-how many holds, the longest, how many waits and how long. Never names or addresses. At 128 kB it moves to
-`reading.log.1`. The window does not show them.
+The system log gets a line for each finished backup and cleanup, with counts and durations, and one for each problem.
+With `KUIPERBELT_LOG=debug`, each reading too: how many archives, how long, how many holds, the longest, how many waits
+and how long. Never names or addresses.
 
 ## Readers
 

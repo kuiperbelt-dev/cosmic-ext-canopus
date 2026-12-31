@@ -39,6 +39,8 @@ pub struct Status {
     pub held: Vec<Held>,
     /// The backups dated in the future that `Held::Clock` is about.
     pub ahead: Vec<ArchiveId>,
+    /// Those of `Set::unwanted` that the repository does not have any more.
+    pub deleted: Vec<ArchiveId>,
     /// When the last notification was sent.
     pub told: Option<Time>,
     /// More about the run that is under way, while `state` is `Running`.

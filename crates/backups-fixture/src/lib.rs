@@ -107,6 +107,8 @@ impl Fixture {
         c.env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("LANG", "C.UTF-8")
+            // The programs' log lines go to their standard error, not into the system log.
+            .env("KUIPERBELT_LOG", "stderr")
             .env("TZ", "UTC")
             .env("HOME", &home)
             .env("BORG_BASE_DIR", home.join("borg"))

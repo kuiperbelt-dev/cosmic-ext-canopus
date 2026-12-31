@@ -6,7 +6,7 @@ use cosmic::{Element, theme};
 
 use backups_plan::{Group, Schedule};
 
-use super::app::Message;
+use super::app::{App, ChoiceMenu, Message};
 use super::hand::Hand;
 use crate::fl;
 use crate::words;
@@ -27,9 +27,43 @@ pub fn warning_icon<'a>() -> Element<'a, Message> {
         .into()
 }
 
-/// The height of a page's main button: COSMIC's, and never under 32, which compact density would be.
-pub fn main_height() -> Length {
-    Length::Fixed(f32::from(theme::spacing().space_l.max(32)))
+/// `content` in a row that is, with the `pad` its button adds above and below, at least as high as COSMIC's buttons.
+pub fn tall<'a>(content: impl Into<Element<'a, Message>>, pad: u16) -> Element<'a, Message> {
+    let least = theme::spacing().space_l.saturating_sub(2 * pad);
+    row::with_capacity(2)
+        .align_y(Alignment::Center)
+        .push(content)
+        .push(widget::Space::new().height(Length::Fixed(f32::from(least))))
+        .into()
+}
+
+/// A check box that takes clicks on a place as high as a button and no narrower than 24, also beside its mark.
+pub fn check_place<'a>(
+    check: impl Into<Element<'a, Message>>,
+    on_press: Message,
+) -> Element<'a, Message> {
+    let height = f32::from(theme::spacing().space_l.max(24));
+    let place = widget::container(check)
+        .center_x(Length::Fixed(24.0))
+        .center_y(Length::Fixed(height));
+    widget::mouse_area(place).on_press(on_press).into()
+}
+
+/// The height of an entry of a menu or of a dropdown's list.
+fn entry_height() -> f32 {
+    let sp = theme::spacing();
+    // One line of body text is 21 high.
+    f32::from(sp.space_l.max(21 + 2 * sp.space_xxxs))
+}
+
+/// An entry of a menu or of a dropdown's list.
+pub fn menu_entry<'a>(label: String, width: f32) -> button::Button<'a, Message> {
+    let sp = theme::spacing();
+    button::custom(tall(widget::text::body(label.clone()), sp.space_xxxs))
+        .class(theme::Button::MenuItem)
+        .name(label)
+        .padding([sp.space_xxxs, sp.space_xs])
+        .width(Length::Fixed(width))
 }
 
 /// A page in the middle of the window, which scrolls when it has to.
@@ -428,12 +462,67 @@ pub fn value_row<'a>(
         .push(widget::text::body(words).width(Length::Fill))
         .push_maybe(value.map(widget::text::body))
         .push(widget::icon::from_name("go-next-symbolic").size(16));
-    widget::button::custom(content)
+    widget::button::custom(tall(content, 0))
         // The list's own look: the transparent one draws no words.
         .class(theme::Button::ListItem(super::style::row_radius()))
         .name(name)
         .padding(0)
         .width(Length::Fill)
+        .on_press(on_press)
+        .into()
+}
+
+/// A button that shows one of a few choices; its list is the window's to open and close, so that Esc closes the list
+/// and not what is under it.
+pub fn dropdown<'a>(
+    app: &App,
+    which: ChoiceMenu,
+    shown: String,
+    name: &str,
+    width: f32,
+    items: Vec<(String, Message)>,
+) -> Element<'a, Message> {
+    let sp = theme::spacing();
+    let button = button::standard(shown.clone())
+        .trailing_icon(widget::icon::from_name("pan-down-symbolic"))
+        .description(format!("{shown}: {name}"))
+        .width(Length::Fixed(width))
+        .on_press(Message::ChoiceMenu(Some(which)));
+    let mut popover = widget::popover(button)
+        .position(widget::popover::Position::Bottom)
+        .on_close(Message::ChoiceMenu(None));
+    if app.choice_menu == Some(which) {
+        let long = items.len() > 8;
+        let mut list = column::with_capacity(items.len()).spacing(sp.space_xxxs);
+        for (label, message) in items {
+            list = list.push(menu_entry(label, width).on_press(message));
+        }
+        let list: Element<'a, Message> = if long {
+            // Eight entries are in view.
+            let height = 8.0 * entry_height() + 7.0 * f32::from(sp.space_xxxs);
+            widget::scrollable(list)
+                .height(Length::Fixed(height))
+                .into()
+        } else {
+            list.into()
+        };
+        popover = popover.popup(
+            widget::container(list)
+                .padding(sp.space_xxs)
+                .class(theme::Container::Dropdown),
+        );
+    }
+    popover.into()
+}
+
+/// One of a row of choices, of which the current one is highlighted.
+pub fn segment<'a>(label: String, selected: bool, on_press: Message) -> Element<'a, Message> {
+    let sp = theme::spacing();
+    button::custom(tall(widget::text::body(label.clone()), sp.space_xxs))
+        .class(theme::Button::ListItem(super::style::row_radius()))
+        .selected(selected)
+        .name(label)
+        .padding([sp.space_xxs, sp.space_s])
         .on_press(on_press)
         .into()
 }

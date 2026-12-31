@@ -77,13 +77,73 @@ fn translate(line: &[u8]) -> (bool, Vec<u8>) {
     (true, out)
 }
 
+/// Folders with this name at any depth, but not those in a hidden folder of `home` or in a Windows program's drive:
+/// there they are parts of installed programs, which do not work without them. `home` has no leading slash.
+pub(crate) fn outside_programs(name: &str, home: &[u8]) -> Vec<u8> {
+    let mut out = NOT_BELOW.to_vec();
+    home.iter().for_each(|&b| literal(&mut out, b));
+    out.extend_from_slice(br"/\.|(?:.*/)?drive_c/)(?:.*/)?");
+    name.bytes().for_each(|b| literal(&mut out, b));
+    out.extend_from_slice(b"(?:/|$)");
+    out
+}
+
+/// How a line of `outside_programs` starts. What follows, up to the `)` that closes it, are the paths it leaves alone.
+const NOT_BELOW: &[u8] = b"re:^(?!";
+
+/// A line of `outside_programs` in two: the paths it leaves alone, and the paths it is for.
+fn halves(line: &[u8]) -> Option<(&[u8], &[u8])> {
+    let rest = line.strip_prefix(NOT_BELOW)?;
+    let mut depth = 0;
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i] {
+            b'\\' => i += 1,
+            // A class may hold brackets that open and close nothing.
+            b'[' => return None,
+            b'(' => depth += 1,
+            b')' if depth == 0 => return Some((&rest[..i], &rest[i + 1..])),
+            b')' => depth -= 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// A line that can be tried here.
+pub(crate) struct Matcher {
+    line: Regex,
+    /// Paths that the line leaves alone. `Regex` cannot look ahead, as borg's can.
+    but: Option<Regex>,
+}
+
+impl Matcher {
+    pub(crate) fn is_match(&self, path: &[u8]) -> bool {
+        self.line.is_match(path) && !self.but.as_ref().is_some_and(|b| b.is_match(path))
+    }
+}
+
 /// The line, tried on a path without a leading slash: whether it or a folder above it is left out. `None` for one that
 /// only borg can read.
-pub(crate) fn matcher(line: &[u8]) -> Option<Regex> {
+pub(crate) fn matcher(line: &[u8]) -> Option<Matcher> {
+    if let Some((but, body)) = halves(line) {
+        return Some(Matcher {
+            line: compiled(true, body)?,
+            but: Some(compiled(true, &[b"(?:", but, b")"].concat())?),
+        });
+    }
     let (anchored, body) = translate(line);
+    Some(Matcher {
+        line: compiled(anchored, &body)?,
+        but: None,
+    })
+}
+
+fn compiled(anchored: bool, body: &[u8]) -> Option<Regex> {
     // Every byte is one character, names that are not UTF-8 too.
     let mut text = String::from(if anchored { "(?s-u)^" } else { "(?s-u)" });
-    for b in body {
+    for &b in body {
         match b {
             b if b.is_ascii() => text.push(char::from(b)),
             b => text.push_str(&format!("\\x{b:02x}")),

@@ -80,7 +80,7 @@ hidden desktop files under it (`res/before`) keep a pin in the dock and the appl
 applet puts its new name in the panel's list. The hash of the machine id begins with `cosmic-ext-canopus` for good: another
 text would make every set look like another computer's.
 
-**Vorta's old archives** are never removed by 0.1.0. `Remove older backups…` comes in 0.2.
+**Vorta's old archives** are never removed. `Remove older backups…` is not built yet.
 
 **Back again:** Settings, `Backups made by`: `Vorta`. A running backup is stopped at a checkpoint, `maker` changes, and the
 message `Vorta makes the backups now` has `Undo`; while Vorta's schedule is off the Overview says so, with
@@ -100,6 +100,7 @@ One run, in this order. Any step can end it; what was finished stays.
 | Check | `check --verbose --repository-only --max-duration 600`; `check --archives-only --last 1` | section 6 |
 | Remove old ones | `delete --list URL::NAME NAME…` | once a day, after a good backup; again after the next one until it worked |
 | Free the space | `compact` | once a week, after a removal |
+| Delete what the user picked | `delete --list URL::NAME NAME…`, then `compact` | at the next tick, due or not (section 5) |
 
 - **`delete` by name, not `prune`.** Our own function picks what goes, so the preview and the removal are the same list, and
   no pattern can match somebody else's archive. `borg delete URL` without a name means the whole repository (p: it asks, and
@@ -218,6 +219,7 @@ Each line with a test starts as that test, failing. "Runner" tests use a borg st
 |---|---|---|
 | The whole repository deleted | `Doomed` cannot be empty; `init`, `delete` and `config` take no text | `an_empty_removal_starts_nothing`; the arguments of every `Write` compared with a list written by hand |
 | Another program's archives removed | `Doomed::pick` takes an archive only when prefix, set id, the whole date form and the host all match | `archives_of_vorta_and_of_another_set_stay`: names one character off, same name from another host, `Backups-x-id-notes` |
+| A backup the user did not pick is removed | By its id in `unwanted`, and only when it is ours and not the newest; the daily rule is section 5 | `of_what_is_asked_only_ours_but_the_newest_goes_and_the_neighbors_stay_whole`; `nothing_the_user_asked_for_goes_while_the_backups_are_damaged` |
 | Too many removed | Counts, never ages. Newest three always stay. If the rule was changed, over half of ours would go and the user did not confirm it, none go | `a_clock_ten_years_ahead_removes_nothing`; `a_changed_rule_waits_for_its_preview`; the plan equals `borg prune --dry-run --list` for six rule sets; `months_of_trouble_never_take_a_backup_that_the_rule_keeps` |
 | Good backups pushed out by bad ones | Removal only after a good run, and after the check of that run; stops at "far fewer files" and at damage. The last backups with files of a chosen folder stay | `an_emptied_home_folder_removes_nothing`; `an_emptied_folder_is_told_and_its_last_backups_stay` |
 | Two programs making or removing | `maker`, the look at Vorta, names that neither side's rule matches | `vorta_switched_on_again_holds_the_run`; `vortas_prune_leaves_ours`: borg's real `prune` with Vorta's prefix |
@@ -265,6 +267,17 @@ holds at once with an Undo toast; nothing is removed before the next daily remov
 dates shown and the names removed come from the same function. Removed backups cannot come back, so `Less` with something
 to remove asks once: `Remove 35 backups?`, `Remove` / `Cancel`. That answer is the confirmation section 3 needs.
 
+**One backup, picked by the user** ("Delete this backup…" on Past backups). The window writes its id to the set's
+`unwanted`; only the runner deletes. At the next tick, due or not, it takes from a fresh list exactly the archives whose
+id is there and that are ours by the rule above, never `mem.good` and never the newest of ours, and runs `compact` at
+once. An id is never matched by name or number. Right before it deletes it says so in the status and
+reads `unwanted` again, so what was taken back stays. The window changes only `unwanted` in the file for this, and its
+other saves leave that alone. Nothing goes while the repository is damaged or a restore test failed, or
+while another program makes the backups; the daily rule, "far fewer files" and the clock have no say. A full disk gives
+up the reserve. A run that was cut off is gone on with at the next tick. The status has the ids that the repository no
+longer lists (`deleted`); the window then takes them out of `unwanted`. With a schedule by hand the timer stays on while
+something is wanted.
+
 ## 6. Verifying
 
 | What | How often | Cost |
@@ -302,7 +315,8 @@ was another one: hidden desktop files under it (`res/before`) keep a pin in the 
 set look like another computer's.
 
 **Excluded by default,** each a switch, sizes measured: Caches, Browser caches, Trash, Build folders, Flatpak and container
-downloads. Virtual machines are backed up. A git repository inside an excluded folder is found by the
+downloads. `node_modules` stays in below a hidden folder of the home and in a `drive_c`: there it is part of an installed program.
+Virtual machines are backed up. A git repository inside an excluded folder is found by the
 size measurement (at setup, then weekly by the runner) and given to borg as a root of its own (p: this works inside a folder
 with `CACHEDIR.TAG`). An import from Vorta keeps exactly its rules; our groups are off there and offered.
 
@@ -324,7 +338,7 @@ src/                  window; src/bin/applet.rs. Depends on backups-plan, never 
 ```
 
 `clippy.toml` gets `disallowed-types` for `backups_core::Writer`, allowed only in `backups-make/src/engine.rs`. The rule in
-CLAUDE.md becomes "only the runner writes; `Run` stays reading only". `tests/safety.rs` stays as it is.
+`tests/safety.rs` stays as it is.
 
 ```rust
 // backups-plan

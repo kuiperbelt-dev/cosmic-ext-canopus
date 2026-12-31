@@ -49,6 +49,7 @@ In names, bytes that are not text are shown as \\xNN.
 ";
 
 fn main() -> ExitCode {
+    cosmic_ext_log::start_quietly("cosmic-ext-canopus-cli", env!("CARGO_PKG_VERSION"));
     // A closed pipe, as in `backups ls ... | head`, ends the program quietly.
     // SAFETY: no other thread runs yet.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };

@@ -51,8 +51,8 @@ step 01b-waiting
 rm -- "$WORK/holding"
 wait "$BACKUP_PID" || fail "the backup that was running failed"
 just_look
-grep -q " reading: 12 read, 0 failed, " "$WORK/state/cosmic-ext-canopus/reading.log" || fail "no line in the app's log"
-! grep -q "Garden\|tern\|fix" "$WORK/state/cosmic-ext-canopus/reading.log" || fail "a name in the app's log"
+grep -q "read 12 backups, 0 failed, [0-9]" "$WORK/app.log" || fail "no line in the app's log"
+! grep "reading-done\|Reading done" "$WORK/app.log" | grep -q "Garden\|tern\|fix" || fail "a name in the app's log"
 say "ok: waited for a running backup, then read"
 sidebar_off
 step 02-home

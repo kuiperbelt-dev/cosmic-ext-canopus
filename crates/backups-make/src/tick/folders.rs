@@ -85,7 +85,7 @@ impl Tick<'_> {
             let all = self.mem.folders.iter().chain(&self.mem.disks);
             let all = all.map(|(folder, last)| (folder.clone(), *last)).collect();
             if Seen::note(&self.world.folders, &self.saved.id.0, all).is_err() {
-                log("folders.json cannot be written");
+                cosmic_ext_log::warning!("folders-save-failed", "folders.json cannot be written");
             }
         }
     }

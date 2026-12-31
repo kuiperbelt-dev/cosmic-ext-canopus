@@ -5,7 +5,7 @@ use cosmic::widget::{self, button, column, row, settings};
 use cosmic::{Element, theme};
 
 use super::app::{App, Message};
-use super::pieces::{groups, heading, main_height, page, root_name, working};
+use super::pieces::{groups, heading, page, root_name, working};
 use crate::fl;
 use crate::model::*;
 use crate::words;
@@ -15,7 +15,7 @@ fn msg(msg: BackupsMsg) -> Message {
 }
 
 fn remove<'a>(name: String, message: Message) -> Element<'a, Message> {
-    button::icon(widget::icon::from_name("edit-delete-symbolic").size(16))
+    button::icon(widget::icon::from_name("edit-delete-symbolic"))
         .name(fl!("remove-named", name = name))
         .on_press(message)
         .into()
@@ -30,11 +30,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 .spacing(sp.space_s)
                 .align_x(Alignment::Center)
                 .push(widget::text::body(title))
-                .push(
-                    button::suggested(act.words())
-                        .height(main_height())
-                        .on_press(msg(BackupsMsg::MadeByUs(true))),
-                )
+                .push(button::suggested(act.words()).on_press(msg(BackupsMsg::MadeByUs(true))))
                 .width(Length::Fill),
             600.0,
         );

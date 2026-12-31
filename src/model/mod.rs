@@ -5,6 +5,8 @@ mod apps;
 mod backups;
 mod bring;
 mod browse;
+mod compare;
+mod delete;
 mod handover;
 mod msg;
 mod network;
@@ -28,6 +30,8 @@ pub use backups::{
 };
 pub use bring::{Bring, BringRow, Brought, Looked};
 pub use browse::{Browse, Row};
+pub use compare::{Compare, CompareMsg, To};
+pub use delete::{DeleteAsk, Stays};
 pub use handover::take as take_profile;
 pub use msg::*;
 pub use network::{After, PasswordAsk};
@@ -52,6 +56,8 @@ pub enum Screen {
     Browse,
     Versions,
     Search,
+    /// What changed between two backups.
+    Compare,
     Overview,
     BackedUp,
     /// The second page of setting up.
@@ -142,6 +148,7 @@ struct Tickets {
     library: u64,
     folder: u64,
     versions: u64,
+    compare: u64,
     preview: u64,
     search: u64,
     apps: u64,
@@ -184,6 +191,7 @@ pub struct Model {
     /// Whether reading waits for a backup.
     pub status: Status,
     pub browse: Browse,
+    pub compare: Option<Compare>,
     pub versions: Option<VersionsView>,
     pub search: SearchView,
     pub preview: Option<Preview>,
@@ -201,6 +209,7 @@ pub struct Model {
     pending: Option<Pending>,
     preview_cancel: Cancel,
     folder_cancel: Cancel,
+    compare_cancel: Cancel,
     tickets: Tickets,
 }
 
@@ -245,6 +254,7 @@ impl Model {
             read_again: false,
             status: Status::default(),
             versions: None,
+            compare: None,
             search: SearchView::default(),
             preview: None,
             apps: None,
@@ -256,6 +266,7 @@ impl Model {
             slow_allowed: false,
             preview_cancel: Cancel::new(),
             folder_cancel: Cancel::new(),
+            compare_cancel: Cancel::new(),
             tickets: Tickets::default(),
         }
     }
@@ -290,7 +301,7 @@ impl Model {
             .set
             .as_ref()
             .is_some_and(|s| s.schedule != backups_plan::Schedule::Manual);
-        if scheduled && self.making() {
+        if (scheduled || self.deletion_pending()) && self.making() {
             effects.push(Effect::Backups(Work::Timer(true)));
         }
         self.gate(effects)
@@ -512,6 +523,12 @@ impl Model {
             Msg::OpenSettings => return self.open_settings(),
             Msg::Browse(msg) => return self.browse_update(msg),
             Msg::Versions(msg) => return self.versions_update(msg),
+            Msg::Compare(msg) => return self.compare_update(msg),
+            Msg::Compared { ticket, result } => {
+                if ticket == self.tickets.compare {
+                    self.compared(result);
+                }
+            }
             Msg::Search(msg) => return self.search_update(msg),
             Msg::Restore(RestoreMsg::Undo) if self.backups.undo.is_some() => {
                 return self.undo_set().unwrap_or_default();
@@ -648,6 +665,7 @@ impl Model {
                     self.library = None;
                     self.browse = Browse::new(self.home.clone());
                     self.versions = None;
+                    self.compare = None;
                     self.search = SearchView::default();
                 }
                 effects.extend(self.load_library());
@@ -699,9 +717,14 @@ impl Model {
         let keep = self
             .browse
             .archive
-            .filter(|id| library.archive(*id).is_some());
+            .and_then(|id| match library.archive(id) {
+                Some(_) => Some(id),
+                None => self.next_to(id, &library),
+            });
         self.browse.archive = keep.or_else(|| library.newest_ready().map(|a| a.id));
         self.library = Some(library);
+        let mut done = self.drop_deleted();
+        done.extend(self.follow_compare());
         // Of several, this computer's or this app's backups are chosen.
         if self.screen == Screen::Setup
             && self.setup.connected
@@ -712,15 +735,17 @@ impl Model {
             && ours.id != library.current
         {
             self.settings.series = Some(ours.label.clone());
-            return self.load_library();
+            done.extend(self.load_library());
+            return done;
         }
         if self.screen == Screen::Bring {
-            return self.bring_listed();
+            done.extend(self.bring_listed());
+            return done;
         }
         if self.browse.archive.is_none() {
-            return Vec::new();
+            return done;
         }
-        match self.pending.take() {
+        done.extend(match self.pending.take() {
             Some(Pending { path, folder: true }) => self.go_to(path),
             Some(Pending {
                 path,
@@ -731,7 +756,8 @@ impl Model {
                 effects
             }
             None => self.load_folder(),
-        }
+        });
+        done
     }
 
     /// The first page to show: past backups when a file or folder was asked for.
@@ -799,6 +825,7 @@ impl Model {
         self.settings.series = Some(series.label.clone());
         self.browse = Browse::new(self.home.clone());
         self.versions = None;
+        self.compare = None;
         self.screen = Screen::Browse;
         let mut effects = vec![Effect::Save(self.settings.clone())];
         effects.extend(self.load_library());

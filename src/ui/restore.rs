@@ -13,6 +13,7 @@ use backups_restore::{
 };
 
 use super::app::{App, ChoiceMenu, Message};
+use super::pieces::dropdown;
 use super::pieces::{working, working_bar};
 use super::style::{caption, line, muted};
 use crate::fl;
@@ -38,44 +39,18 @@ fn choice_words(choice: Choice) -> String {
     }
 }
 
-/// A dropdown of what to do about a file that is there. Its list is the window's to open and close, so that Esc
-/// closes the list and not the dialog under it.
-fn dropdown<'a>(
+/// A dropdown of what to do about a file that is there.
+fn choice_dropdown<'a>(
     app: &'a App,
     which: ChoiceMenu,
     current: Option<Choice>,
     name: &str,
     make: impl Fn(Choice) -> RestoreMsg,
 ) -> Element<'a, Message> {
-    let sp = theme::spacing();
     let shown = current.map_or_else(|| fl!("mixed"), choice_words);
-    let open = app.choice_menu == Some(which);
-    let button = button::standard(shown.clone())
-        .trailing_icon(widget::icon::from_name("pan-down-symbolic"))
-        .description(format!("{shown}: {name}"))
-        .width(Length::Fixed(150.0))
-        .on_press(Message::ChoiceMenu(Some(which)));
-    let mut popover = widget::popover(button)
-        .position(widget::popover::Position::Bottom)
-        .on_close(Message::ChoiceMenu(None));
-    if open {
-        let mut list = column::with_capacity(3).spacing(sp.space_xxxs);
-        for choice in [Choice::KeepBoth, Choice::Replace, Choice::Skip] {
-            list = list.push(
-                button::custom(widget::text::body(choice_words(choice)))
-                    .class(theme::Button::MenuItem)
-                    .padding([sp.space_xxxs, sp.space_xs])
-                    .width(Length::Fixed(150.0))
-                    .on_press(msg(make(choice))),
-            );
-        }
-        popover = popover.popup(
-            widget::container(list)
-                .padding(sp.space_xxs)
-                .class(theme::Container::Dropdown),
-        );
-    }
-    popover.into()
+    let items = [Choice::KeepBoth, Choice::Replace, Choice::Skip]
+        .map(|choice| (choice_words(choice), msg(make(choice))));
+    dropdown(app, which, shown, name, 150.0, items.into())
 }
 
 fn blocked_words(why: Blocked) -> String {
@@ -111,11 +86,11 @@ fn conflict<'a>(app: &'a App, n: usize, item: &'a Item) -> Element<'a, Message> 
         .push(line(name.clone()))
         .push(caption(about))
         .width(Length::Fill);
-    let control = dropdown(app, ChoiceMenu::One(n), Some(item.choice), &name, |c| {
+    let control = choice_dropdown(app, ChoiceMenu::One(n), Some(item.choice), &name, |c| {
         RestoreMsg::Choose(n, c)
     });
     row::with_capacity(2)
-        .spacing(8)
+        .spacing(theme::spacing().space_xxs)
         .align_y(Alignment::Center)
         .push(text)
         .push(control)
@@ -138,10 +113,11 @@ fn targets<'a>(app: &'a App, restore: &'a Restore) -> Element<'a, Message> {
             |kind| msg(RestoreMsg::Target(kind)),
         )
     };
-    let help = |text: String| widget::container(caption_line(text)).padding([0, 0, 0, 28]);
+    let help = |text: String| // Under the radio's words: its mark is 16 wide, then the gap.
+        widget::container(caption_line(text)).padding([0, 0, 0, 16 + theme::spacing().space_xs]);
     let mut folder = row::with_capacity(3)
         .align_y(Alignment::Center)
-        .height(Length::Fixed(32.0))
+        .height(Length::Fixed(f32::from(theme::spacing().space_l)))
         .push(radio(fl!("target-folder"), TargetKind::Folder))
         .push(widget::Space::new().width(Length::Fill));
     if restore.target == TargetKind::Folder {
@@ -230,7 +206,7 @@ fn found<'a>(app: &'a App, restore: &'a Restore) -> Element<'a, Message> {
                 .iter()
                 .all(|(_, i)| i.choice == first)
                 .then_some(first);
-            head = head.push(caption(fl!("for-all"))).push(dropdown(
+            head = head.push(caption(fl!("for-all"))).push(choice_dropdown(
                 app,
                 ChoiceMenu::All,
                 common,

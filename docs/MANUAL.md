@@ -65,7 +65,7 @@ Your backups are encrypted. The recovery key opens them: 32 letters and digits i
 
 This computer remembers it for you. You need it when this computer is gone, so keep it somewhere else:
 
-- **Copy** it into a password manager, or anywhere you keep passwords. The clipboard is cleared again after a minute.
+- **Copy** it into a password manager, or anywhere you keep passwords. It leaves the clipboard 20 seconds after you paste it, or after a minute if you don't. If Canopus opened a password manager for you, you have five minutes.
   With a password manager installed, the button copies the key and opens it, and the key stays five minutes.
 - **Save to a file…** on a USB stick or another disk. Canopus does not let you save it among the files it backs up.
 - Or print that file and put it away.
@@ -119,12 +119,35 @@ Each backup shows your folders as they were.
 - **Preview** (Space) shows what is in a file.
 - **Search backups** (Ctrl+F) finds a file by name in all backups, also one you deleted.
 
+### Delete one backup
+
+For when something very large or private got into a backup. Right-click the backup in the list on the right, or pick it
+and use the **…** button or Edit > **Delete this backup…**. Canopus says how many files are only in that backup.
+Deleting can't be undone.
+
+- A file is gone only when no backup has it. To get rid of a file everywhere, delete every backup that has it.
+- The backup shows **Deleting…** until it is gone. You can close the window. With the disk or server away, it shows
+  **Waiting to delete** and goes when they are back.
+- While it waits, right-click it and pick **Do not delete it** to keep it.
+- The newest backup stays until the next one is made. Backups that Canopus did not make can't be deleted, and none
+  can while the backups are damaged.
+
 ### Versions of a file
 
 ![The versions of one file](images/versions.png)
 
 Select a file and click **Versions** to see each time it changed, and what was in it then.
 **Restore this version…** brings that one back.
+
+### What changed
+
+To see why a backup was large, right-click it in the list and choose **What changed…**. The **…** button and the View
+menu have it too. It lists the files that were added, changed or deleted since the backup before, the largest first.
+
+- **From** and **To** pick any two backups.
+- **Everything** shows the whole backup instead of the folder you were in.
+- Click a file to go to it.
+- **To: Now** compares with this computer, for backups made here.
 
 ### 3D history
 

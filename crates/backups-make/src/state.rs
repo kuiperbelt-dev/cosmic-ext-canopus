@@ -69,6 +69,12 @@ pub struct SetState {
     pub held: Vec<Held>,
     /// The backups dated in the future that it found.
     pub ahead: Vec<ArchiveId>,
+    /// Those of `Set::unwanted` that the repository does not have any more.
+    pub deleted: Vec<ArchiveId>,
+    /// Deleting failed in a way that trying again at once does not mend: not before this time.
+    pub delete_after: Option<Time>,
+    /// Backups the user asked for were deleted, and `compact` has not ended since.
+    pub freeing: bool,
     /// The room kept free on the disk was given up, and has to be taken again.
     pub reserve_given_up: bool,
     /// Something was removed since the last `compact`.

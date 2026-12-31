@@ -58,7 +58,7 @@ theme() {
 start_app() {
     : > "$WORK/app.log"
     # APP_PATH puts stand-ins before the real programs; APP_ENV adds variables.
-    env -i PATH="${APP_PATH:-$PATH}" BACKUPS_DISKS= BACKUPS_ROOT="$WORK/root" ${APP_ENV:-} HOME="$LIVE" XDG_DATA_HOME="$WORK/data" XDG_CONFIG_HOME="$WORK/config" \
+    env -i KUIPERBELT_LOG=stderr PATH="${APP_PATH:-$PATH}" BACKUPS_DISKS= BACKUPS_ROOT="$WORK/root" ${APP_ENV:-} HOME="$LIVE" XDG_DATA_HOME="$WORK/data" XDG_CONFIG_HOME="$WORK/config" \
         XDG_CACHE_HOME="$WORK/cache" XDG_STATE_HOME="$WORK/state" XDG_RUNTIME_DIR="${APP_RUNTIME:-$XDG_RUNTIME_DIR}" BORG_BASE_DIR="$FIX/home/borg" \
         WAYLAND_DISPLAY="$SOCK" DBUS_SESSION_BUS_ADDRESS="$BUS" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$WORK/no-system-bus" COSMIC_DISABLE_DIRECT_SCANOUT=1 LANG=en_US.UTF-8 \
         TZ=UTC BACKUPS_NOW=$NOW BACKUPS_LIVE_ROOT="${LIVE_ROOT-$FIX/live}" "$BIN" "$@" > "$WORK/app.log" 2>&1 &
@@ -87,7 +87,7 @@ wait_log() {
 sidebar_off() { [ "$SIZE_W" -lt 600 ] || { click 31 24; pause 2; }; }
 # open_fields: the page for backups that exist, from its row on the first page; the address has the keyboard, and two
 # Tabs lead to the passphrase. A narrow window wraps the title.
-open_fields() { click $((SIZE_W / 2)) $((SIZE_W < 600 ? 367 : 363)); pause 2; }
+open_fields() { click $((SIZE_W / 2)) $((SIZE_W < 600 ? 436 : 432)); pause 2; }
 # just_look: from "There are already backups here" to the backups themselves, once they are read.
 just_look() { wait_log "read .* backups, 0 failed"; click 662 337; pause 3; }
 # then_folder COMMAND...: runs it and waits until another folder listing is on screen.

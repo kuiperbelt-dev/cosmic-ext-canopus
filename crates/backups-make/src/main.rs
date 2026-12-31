@@ -1,11 +1,10 @@
 //! `cosmic-ext-canopus-run`: started by the timer every few minutes, and by "Back up now".
 
-use backups_core::say;
 use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use backups_core::{Location, PassphraseSource, Result, RunLock, Secret, Stop, clock};
+use backups_core::{Location, PassphraseSource, Result, RunLock, Secret, Stop};
 use backups_make::{Real, World, engine::Borg, tick};
 use backups_plan::{APP_NAME, Folders, Keyring, Settings, logind};
 use futures_util::StreamExt;
@@ -74,11 +73,13 @@ impl PassphraseSource for Ours {
 }
 
 fn main() -> ExitCode {
+    // It runs every few minutes and mostly finds nothing to do.
+    cosmic_ext_log::start_quietly("cosmic-ext-canopus-run", env!("CARGO_PKG_VERSION"));
     // A core dump would hold the passphrase.
     // SAFETY: a plain call on numbers.
     unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0) };
     let Some(folders) = Folders::from_env() else {
-        say!("{} no home folder", clock());
+        cosmic_ext_log::error!("no-home", "No home folder for Canopus's own files");
         return ExitCode::FAILURE;
     };
     let lock = match RunLock::take(&folders.state.0) {
@@ -86,7 +87,11 @@ fn main() -> ExitCode {
         // Another run is going on, and does what is due.
         Ok(None) => return ExitCode::SUCCESS,
         Err(e) => {
-            say!("{} no lock: {}", clock(), e.kind());
+            cosmic_ext_log::error!(
+                "lock-failed",
+                "A backup run could not take its lock: {:?}",
+                e.kind()
+            );
             return ExitCode::FAILURE;
         }
     };

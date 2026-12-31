@@ -41,6 +41,9 @@ pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
                 .into(),
         );
     }
+    if let Some(ask) = app.model.backups.delete {
+        return Some(delete(app, ask));
+    }
     // A window of its own, so that the page under it neither grows nor scrolls.
     if let Some(new) = app.model.new.as_ref().filter(|n| n.skipped_open) {
         let set = &new.set;
@@ -90,6 +93,32 @@ pub fn dialog(app: &App) -> Option<Element<'_, Message>> {
             .secondary_action(button::standard(fl!("cancel")).on_press(msg(BackupsMsg::CloseRule)))
             .into(),
     )
+}
+
+/// "Delete the backup from …?" The keyboard starts on Cancel: it cannot be undone.
+fn delete(app: &App, ask: DeleteAsk) -> Element<'_, Message> {
+    let model = &app.model;
+    let library = model.library.as_ref();
+    let time = library.and_then(|l| l.archive(ask.archive)).map(|a| a.time);
+    // The date itself, also for today: "the backup from Today" reads badly.
+    let when = time.map_or_else(String::new, |t| {
+        format!("{}, {}", words::day(t, model.now), words::clock_time(t))
+    });
+    let loss = ask.loss.map(|(files, bytes)| match files {
+        0 => fl!("delete-nothing-lost"),
+        _ => fl!("delete-lost", count = files, size = words::size(bytes)),
+    });
+    let body = loss.into_iter().chain([fl!("delete-for-good")]);
+    widget::dialog()
+        .title(fl!("delete-ask", when = when))
+        .body(body.collect::<Vec<_>>().join(" "))
+        .primary_action(button::destructive(fl!("delete")).on_press(msg(BackupsMsg::Delete(true))))
+        .secondary_action(alone(
+            button::standard(fl!("cancel"))
+                .id(app.main_id.clone())
+                .on_press(msg(BackupsMsg::Delete(false))),
+        ))
+        .into()
 }
 
 /// "Save the recovery key first?"

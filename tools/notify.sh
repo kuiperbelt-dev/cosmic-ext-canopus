@@ -59,7 +59,7 @@ wait_for "$WORK/notifications.log" "notify 1 .*actions=\[\]" 1
 
 say "with two applets, as on two screens"
 for n in 1 2; do
-    env -i PATH="$WORK/bin:$PATH" HOME="$WORK/home" XDG_STATE_HOME="$WORK/state" XDG_CONFIG_HOME="$WORK/home/config" \
+    env -i KUIPERBELT_LOG=stderr PATH="$WORK/bin:$PATH" HOME="$WORK/home" XDG_STATE_HOME="$WORK/state" XDG_CONFIG_HOME="$WORK/home/config" \
         XDG_DATA_HOME="$WORK/home/data" XDG_CACHE_HOME="$WORK/home/cache" XDG_RUNTIME_DIR="$WORK/run" \
         WAYLAND_DISPLAY="$SOCK" DBUS_SESSION_BUS_ADDRESS="$BUS" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$WORK/no-system-bus" \
         "$APPLET" > "$WORK/applet$n.log" 2>&1 &

@@ -33,6 +33,8 @@ pub enum Command {
     ReadAgain,
     ShowInFiles,
     InstalledApps,
+    DeleteBackup,
+    WhatChanged,
 }
 
 impl Command {
@@ -48,6 +50,8 @@ impl Command {
             Command::History3d => fl!("menu-history-3d"),
             Command::Settings => fl!("menu-settings"),
             Command::InstalledApps => fl!("menu-apps"),
+            Command::DeleteBackup => fl!("delete-backup"),
+            Command::WhatChanged => fl!("menu-what-changed"),
             Command::Shortcuts => fl!("menu-shortcuts"),
             Command::About => fl!("menu-about", name = crate::APP_NAME),
             Command::Up => fl!("key-up"),

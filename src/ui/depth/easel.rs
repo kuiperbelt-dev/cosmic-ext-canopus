@@ -354,7 +354,7 @@ fn work(shared: &Shared, engine: &Engine, done: &dyn Fn()) {
             brush = Brush::new();
         }
         let Some(brush) = &mut brush else {
-            eprintln!("{} no pictures of the past: no renderer", crate::clock());
+            cosmic_ext_log::warning!("no-renderer", "No pictures of the past: no renderer");
             return;
         };
         let (at, painted) = match job {
@@ -389,7 +389,11 @@ fn work(shared: &Shared, engine: &Engine, done: &dyn Fn()) {
                 browse.archive = Some(sheet.archives[0]);
                 match engine.glance(sheet.archives[0], &subject.folder, subject.hidden) {
                     Ok((rows, missing)) => (browse.rows, browse.missing) = (rows, missing),
-                    Err(e) => eprintln!("{} no picture of a backup: {}", crate::clock(), e.code()),
+                    Err(e) => cosmic_ext_log::debug!(
+                        "picture-failed",
+                        "No picture of a backup: {}",
+                        e.code()
+                    ),
                 }
                 browse.rows.truncate(ROWS);
                 (at, paint(brush, &subject, &look, at, &browse, false))

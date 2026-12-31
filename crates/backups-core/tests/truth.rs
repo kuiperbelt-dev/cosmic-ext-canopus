@@ -162,3 +162,84 @@ fn the_folders_that_were_backed_up_are_told_apart_from_the_way_to_them() {
         [BackupPath::from("home/ada"), BackupPath::from("srv/photos")]
     );
 }
+
+#[test]
+fn two_backups_differ_by_what_was_added_changed_and_deleted() {
+    use backups_core::{Between, What};
+    let w = world();
+    let write = |path: &str, contents: &str, mtime| {
+        w.fixture
+            .write(&format!("srv/cmp/{path}"), contents.as_bytes(), mtime)
+    };
+    let backup = |n: u32| {
+        w.fixture.run(&[
+            "create",
+            "--timestamp",
+            &format!("2027-06-0{n}T00:00:00"),
+            &w.fixture.archive(&format!("cmp-{n}")),
+            "srv/cmp",
+        ]);
+    };
+    let gone = |path: &str| fs::remove_file(w.fixture.live().join("srv/cmp").join(path)).unwrap();
+    write("same", "same", 1_800_000_000);
+    write("grows", "0123456789", 1_800_000_000);
+    write("goes", "12345", 1_800_000_000);
+    write("becomes a folder", "1234567", 1_800_000_000);
+    backup(1);
+    write("grows", "01234567890123456789", 1_800_000_100);
+    write("new", "123", 1_800_000_100);
+    gone("goes");
+    gone("becomes a folder");
+    write("becomes a folder/inside", "123456", 1_800_000_100);
+    backup(2);
+    write("grows", "012345678901234567890123456789", 1_800_000_200);
+    backup(3);
+    w.update(&w.session());
+
+    let index = w.index();
+    let series = index.series().unwrap();
+    let series = series.iter().find(|s| s.label == "cmp").unwrap();
+    let id = |n: usize| index.archives(series.id).unwrap()[3 - n].id;
+    let between = |a, b, folder: &str| {
+        let Between::Changed(c) = index
+            .between(id(a), id(b), &BackupPath::from(folder))
+            .unwrap()
+        else {
+            panic!("not compared");
+        };
+        let files: Vec<_> = c
+            .files
+            .iter()
+            .map(|f| {
+                let name = String::from_utf8_lossy(f.path.name()).into_owned();
+                (name, f.what, f.size, f.grown)
+            })
+            .collect();
+        ((c.added, c.changed, c.deleted, c.grown), files)
+    };
+    let file = |name: &str, what, size, grown| (name.to_string(), what, size, grown);
+    // Two apart: the file that changed twice is there once.
+    let two_apart = (
+        (2, 1, 2, 17),
+        vec![
+            file("grows", What::Changed, 30, 20),
+            file("becomes a folder", What::Deleted, 7, -7),
+            file("inside", What::Added, 6, 6),
+            file("goes", What::Deleted, 5, -5),
+            file("new", What::Added, 3, 3),
+        ],
+    );
+    assert_eq!(between(1, 3, ""), two_apart);
+    assert_eq!(between(3, 1, "srv"), two_apart);
+    assert_eq!(
+        between(2, 3, "srv/cmp"),
+        ((0, 1, 0, 10), vec![file("grows", What::Changed, 30, 10)])
+    );
+    assert_eq!(
+        between(1, 2, "srv/cmp/becomes a folder"),
+        ((1, 0, 0, 6), vec![file("inside", What::Added, 6, 6)])
+    );
+    // What deleting the second one loses, alone and when the third one goes too.
+    assert_eq!(index.only_here(id(2), &[]).unwrap(), Some((1, 20)));
+    assert_eq!(index.only_here(id(2), &[id(3)]).unwrap(), Some((3, 29)));
+}

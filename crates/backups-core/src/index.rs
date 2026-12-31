@@ -237,20 +237,23 @@ impl Index {
     }
 
     pub(crate) fn path_id(&self, path: &BackupPath) -> Result<Option<i64>> {
-        let mut q = self
-            .db
-            .prepare_cached("SELECT id FROM path WHERE parent = ? AND name = ?")?;
         let mut id = ROOT;
         for part in path.parts() {
-            match q
-                .query_row(params![id, Text(part)], |r| r.get(0))
-                .optional()?
-            {
+            match self.child(id, part)? {
                 Some(next) => id = next,
                 None => return Ok(None),
             }
         }
         Ok(Some(id))
+    }
+
+    /// The id of a name in a folder.
+    pub(crate) fn child(&self, folder: i64, name: &[u8]) -> Result<Option<i64>> {
+        let mut q = self
+            .db
+            .prepare_cached("SELECT id FROM path WHERE parent = ? AND name = ?")?;
+        Ok(q.query_row(params![folder, Text(name)], |r| r.get(0))
+            .optional()?)
     }
 
     pub(crate) fn path_of(
@@ -309,7 +312,7 @@ impl Index {
         Ok(self
             .db
             .prepare_cached(&format!(
-                "SELECT {COLUMNS} FROM version v JOIN attr a ON a.id = v.attr
+                "SELECT {COLUMNS} FROM version v INDEXED BY version_path JOIN attr a ON a.id = v.attr
                  WHERE v.path = ? AND v.series = ? AND v.first <= ? AND v.last >= ? ORDER BY v.id DESC LIMIT 1"
             ))?
             .query_row([id, at.series, at.n, at.n], |r| stored(r, path.clone(), 0))
@@ -326,7 +329,7 @@ impl Index {
     pub(crate) fn children(&self, at: At, folder: i64, path: &BackupPath) -> Result<Children> {
         let mut q = self.db.prepare_cached(&format!(
             "SELECT p.id, p.name, {COLUMNS} FROM path p
-             LEFT JOIN version v ON v.path = p.id AND v.series = ?2 AND v.first <= ?3 AND v.last >= ?3
+             LEFT JOIN version v INDEXED BY version_path ON v.path = p.id AND v.series = ?2 AND v.first <= ?3 AND v.last >= ?3
              LEFT JOIN attr a ON a.id = v.attr WHERE p.parent = ?1 ORDER BY p.id, v.id"
         ))?;
         let (mut there, mut bare): (Vec<(i64, Stored)>, Vec<_>) = Default::default();
@@ -614,7 +617,7 @@ impl Index {
         line: &Line,
     ) -> Result<Vec<Stored>> {
         let mut q = self.db.prepare_cached(&format!(
-            "SELECT {COLUMNS} FROM version v JOIN attr a ON a.id = v.attr
+            "SELECT {COLUMNS} FROM version v INDEXED BY version_path JOIN attr a ON a.id = v.attr
              WHERE v.path = ? AND v.series = ? ORDER BY v.first, v.id"
         ))?;
         let rows = q.query_map([id, series.0], |r| stored(r, path.clone(), 0))?;
@@ -778,6 +781,65 @@ impl Index {
     pub(crate) fn has_extra(&self, v: &Stored) -> Result<bool> {
         let extra = "SELECT length(extra) > 0 FROM attr WHERE id = ?";
         Ok(self.db.query_row(extra, [v.attr], |r| r.get(0))?)
+    }
+
+    /// How many files, and how many bytes of them, only this archive has: what deleting it loses. Folders are not
+    /// counted. Those of `going` count as gone already. `Ok(None)` while it or a neighbor in its series is not indexed.
+    pub fn only_here(&self, archive: ArchiveId, going: &[ArchiveId]) -> Result<Option<(u64, u64)>> {
+        let _same = self.db.unchecked_transaction()?;
+        let mut all = self.archives(self.archive(archive)?.series)?;
+        all.retain(|a| a.id == archive || !going.contains(&a.id));
+        let Some(i) = all.iter().position(|a| a.id == archive) else {
+            return Ok(None);
+        };
+        // Newest first. The number of an indexed neighbor, `Some(None)` where there is none, `None` when not indexed.
+        let number = |i: Option<usize>| -> Result<Option<Option<i64>>> {
+            Ok(match i.and_then(|i| all.get(i)) {
+                Some(a) if a.state == ArchiveState::Ready => Some(Some(self.at(a.id)?.n)),
+                Some(_) => None,
+                None => Some(None),
+            })
+        };
+        let (Some(older), Some(newer)) = (number(Some(i + 1))?, number(i.checked_sub(1))?) else {
+            return Ok(None);
+        };
+        if all[i].state != ArchiveState::Ready {
+            return Ok(None);
+        }
+        let at = self.at(archive)?;
+        let mut left = Vec::with_capacity(all.len());
+        for a in &all {
+            if a.id != archive && a.state == ArchiveState::Ready {
+                left.push(self.at(a.id)?.n.to_string());
+            }
+        }
+        let left = left.join(",");
+        // A version is one file in a run of archives. It goes when no neighbor is in its run, and no other run of the
+        // same path that lasts has the same contents.
+        let sql = format!(
+            "SELECT count(*), coalesce(sum(v.size), 0) FROM version v JOIN attr a ON a.id = v.attr
+            WHERE v.series = ?1 AND v.first <= ?2 AND v.last >= ?2 AND (?3 IS NULL OR v.first > ?3)
+              AND (?4 IS NULL OR v.last < ?4) AND (a.mode & ?5) != ?6
+              AND NOT EXISTS (SELECT 1 FROM version o INDEXED BY version_path JOIN attr b ON b.id = o.attr
+                WHERE o.path = v.path AND o.series = v.series AND o.id != v.id AND (b.mode & ?5) = (a.mode & ?5)
+                  AND o.size = v.size
+                  AND CASE WHEN (o.flags | v.flags) & ?7 THEN o.mtime = v.mtime ELSE o.data IS v.data END
+                  AND EXISTS (SELECT 1 FROM archive s
+                    WHERE s.series = v.series AND s.n BETWEEN o.first AND o.last AND s.n IN ({left})))"
+        );
+        let values = params![
+            at.series,
+            at.n,
+            older,
+            newer,
+            libc::S_IFMT,
+            libc::S_IFDIR,
+            PARTIAL
+        ];
+        let (files, bytes) = self.db.query_row(&sql, values, |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        })?;
+        Ok(Some((files as u64, bytes as u64)))
     }
 
     /// How many names there are, and the size of the index file.

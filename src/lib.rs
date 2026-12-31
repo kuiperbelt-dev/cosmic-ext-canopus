@@ -6,7 +6,6 @@ pub mod engine;
 pub mod files_menu;
 pub mod fl;
 pub mod keys;
-pub mod log;
 pub mod model;
 pub mod panel;
 pub mod places;

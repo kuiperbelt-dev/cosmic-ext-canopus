@@ -1,6 +1,6 @@
 [package]
 name = "backups-browse"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
@@ -10,6 +10,7 @@ name = "cosmic-ext-canopus-browse"
 path = "src/main.rs"
 
 [dependencies]
+cosmic-ext-log = { path = "../../vendor/cosmic-ext-parts/log" }
 backups-core = { path = "../backups-core" }
 backups-plan = { path = "../backups-plan" }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }

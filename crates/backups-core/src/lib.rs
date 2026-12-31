@@ -11,6 +11,7 @@
 //!   block, so call them from a thread of their own.
 
 mod adding;
+mod between;
 mod changes;
 mod command;
 mod contents;
@@ -39,6 +40,7 @@ mod types;
 mod update;
 mod write;
 
+pub use between::{Between, Changed, FileChange, MOST_FILES, Since, What};
 pub use due::Schedule;
 pub use error::{Error, Result};
 pub use exec::{HostKey, KeyError, SignIn};

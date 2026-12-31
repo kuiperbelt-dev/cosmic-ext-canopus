@@ -20,11 +20,14 @@ impl Tick<'_> {
             Ok(list) => {
                 let flatpaks = list.apps.iter().filter(|a| a.kind == Kind::Flatpak).count();
                 let packages = list.apps.len() - flatpaks;
-                log(&format!(
-                    "app list: {flatpaks} flatpaks, {packages} packages"
-                ));
+                cosmic_ext_log::debug!(
+                    "app-list",
+                    "App list: {flatpaks} flatpaks, {packages} packages"
+                );
             }
-            Err(e) => log(&format!("no new app list: {}", e.kind())),
+            Err(e) => {
+                cosmic_ext_log::warning!("app-list-failed", "No new list of apps: {:?}", e.kind())
+            }
         }
         let file = data.join(APP_LIST);
         if !file.is_file() {

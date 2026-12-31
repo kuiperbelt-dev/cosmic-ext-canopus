@@ -1,6 +1,5 @@
 //! Reading from any place in a file of a backup.
 
-use backups_core::say;
 use std::collections::{HashMap, VecDeque};
 use std::io::IoSlice;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -9,7 +8,6 @@ use std::time::{Duration, Instant};
 
 use backups_core::{
     ArchiveId, BackupPath, Cancel, Contents, Error, Location, PieceId, Result, Session, SmallFile,
-    clock,
 };
 
 use backups_plan::sleep::Holds;
@@ -354,7 +352,11 @@ impl Reading {
         let update = || self.session.update(None, cancel, &mut |_| {});
         match self.with_reader(update) {
             Ok(_) | Err(Error::Canceled) => {}
-            Err(e) => say!("{} new backups not read: {}", clock(), e.code()),
+            Err(e) => cosmic_ext_log::warning!(
+                "reading-failed",
+                "New backups could not be read: {}",
+                e.code()
+            ),
         }
     }
 

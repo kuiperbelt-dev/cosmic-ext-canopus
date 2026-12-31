@@ -425,7 +425,7 @@ impl<'a> Adding<'a> {
             Place::After(_) => (OPEN_LAST, Some(OPEN_LAST)),
         };
         let mut q = self.t.prepare_cached(
-            "SELECT id, attr, flags, size, mtime, data, first, last, link, piece FROM version
+            "SELECT id, attr, flags, size, mtime, data, first, last, link, piece FROM version INDEXED BY version_path
              WHERE path = ? AND series = ? AND (first = ? OR last = ?)",
         )?;
         let rows = q.query_map(params![path, self.series, first, last], |r| {

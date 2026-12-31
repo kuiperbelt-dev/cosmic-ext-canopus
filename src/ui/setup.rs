@@ -7,7 +7,7 @@ use cosmic::{Element, theme};
 use backups_import::Install;
 
 use super::app::{App, Message};
-use super::pieces::{ends, main_height, title, told, working};
+use super::pieces::{ends, title, told, working};
 use super::style::{caption, card, danger, muted, row_button};
 use crate::fl;
 use crate::model::*;
@@ -77,7 +77,7 @@ fn server_help<'a>(app: &'a App, help: &'a words::ServerHelp) -> Element<'a, Mes
                 .push(widget::text::heading(fl!("server-refuses")))
                 .push(button::standard(fl!("enter-password")).on_press(msg(SetupMsg::AskPassword)))
                 .push_maybe((!own).then(|| {
-                    button::link(fl!("copy-public-key")).on_press(msg(SetupMsg::CopyPublicKey))
+                    button::standard(fl!("copy-public-key")).on_press(msg(SetupMsg::CopyPublicKey))
                 }))
         }
     }
@@ -89,7 +89,7 @@ fn status<'a>(app: &'a App) -> Option<Element<'a, Message>> {
     if setup.connecting.is_some() {
         return Some(working(
             row::with_capacity(2)
-                .spacing(8)
+                .spacing(theme::spacing().space_xxs)
                 .align_y(Alignment::Center)
                 .push(
                     widget::text::body(match app.model.status.waiting {
@@ -160,7 +160,6 @@ fn existing<'a>(app: &'a App, go: String) -> Element<'a, Message> {
         .push(secret)
         .push(
             button::suggested(go)
-                .height(main_height())
                 .on_press_maybe(setup.connecting.is_none().then_some(msg(SetupMsg::Open))),
         )
         .into()
@@ -188,9 +187,7 @@ fn server<'a>(app: &'a App) -> Element<'a, Message> {
             true => button::suggested(label),
             false => button::standard(label),
         };
-        button
-            .height(main_height())
-            .on_press_maybe((!busy).then(|| msg(press)))
+        button.on_press_maybe((!busy).then(|| msg(press)))
     };
     let files = row::with_capacity(2)
         .spacing(sp.space_xs)
@@ -352,9 +349,7 @@ fn chosen<'a>(app: &'a App, found: &'a FoundProfile) -> Element<'a, Message> {
         let field = passphrase_field(app, String::new(), SetupMsg::Import);
         page = page.push(field).push(ends(
             widget::Space::new(),
-            button::suggested(fl!("import-now"))
-                .height(main_height())
-                .on_press(msg(SetupMsg::Import)),
+            button::suggested(fl!("import-now")).on_press(msg(SetupMsg::Import)),
         ));
     }
     page.into()
@@ -450,7 +445,7 @@ fn found<'a>(app: &'a App) -> Element<'a, Message> {
             .into(),
     ];
     if setup.beside.is_some() && !setup.bring {
-        let new = button::link(fl!("new-instead")).on_press(msg(SetupMsg::NewBeside));
+        let new = button::standard(fl!("new-instead")).on_press(msg(SetupMsg::NewBeside));
         elsewhere.push(new.into());
     }
     let mut buttons: Vec<Element<'a, Message>> = Vec::new();
@@ -462,14 +457,12 @@ fn found<'a>(app: &'a App) -> Element<'a, Message> {
         );
         buttons.push(
             button::suggested(fl!("continue-these"))
-                .height(main_height())
                 .on_press_maybe(ready.then(|| msg(SetupMsg::Continue)))
                 .into(),
         );
     } else if setup.connecting.is_none() && setup.asks_key() {
         buttons.push(
             button::suggested(fl!("continue-button"))
-                .height(main_height())
                 .on_press(msg(SetupMsg::Open))
                 .into(),
         );

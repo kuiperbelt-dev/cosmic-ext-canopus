@@ -2,9 +2,8 @@
 //! connection. logind waits for that while a delay inhibitor is held, which it is while a repository is open. The window
 //! and the program that shows backups as folders share this.
 
-use backups_core::say;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use futures_util::StreamExt;
 use zbus::OwnedFd;
@@ -45,17 +44,7 @@ impl<T: Holds> Watch<T> {
 
     fn failed(inner: &mut Inner, what: &str) {
         if !std::mem::replace(&mut inner.said, true) {
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default();
-            let secs = now.as_secs() % 86_400;
-            say!(
-                "{:02}:{:02}:{:02}.{:03}Z sleep is not held back: {what} failed",
-                secs / 3600,
-                secs / 60 % 60,
-                secs % 60,
-                now.subsec_millis()
-            );
+            cosmic_ext_log::warning!("sleep-not-held", "Sleep is not held back: {what} failed");
         }
     }
 

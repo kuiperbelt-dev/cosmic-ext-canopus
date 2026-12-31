@@ -8,7 +8,7 @@ use backups_core::{ArchiveState, BackupPath};
 use backups_restore::{Done, Group, Outcome};
 
 use super::app::{App, Message};
-use super::pieces::{main_height, page, title, working};
+use super::pieces::{check_place, page, title, working};
 use super::restore::outcome_line;
 use super::style::{caption, danger};
 use crate::fl;
@@ -121,14 +121,15 @@ fn tick_row<'a>(
         words_of = words_of.push(caption(about));
     }
     let press = row.clone();
+    let tick = msg(BringMsg::Tick(press.clone()));
+    let mark = widget::checkbox(ticked)
+        .name(name)
+        .on_toggle(move |_| msg(BringMsg::Tick(press.clone())));
     row::with_capacity(3)
-        .spacing(theme::spacing().space_xs)
+        // The check box's place is 8 wider than its mark.
+        .spacing(theme::spacing().space_xs.saturating_sub(4))
         .align_y(Alignment::Center)
-        .push(
-            widget::checkbox(ticked)
-                .name(name)
-                .on_toggle(move |_| msg(BringMsg::Tick(press.clone()))),
-        )
+        .push(check_place(mark, tick))
         .push(words_of)
         .push(widget::text::body(words::size(size)))
         .into()
@@ -204,9 +205,7 @@ fn footer<'a>(app: &'a App, bring: &'a Bring, looked: &'a Looked) -> Element<'a,
         .into()
     };
     let ready = short == 0 && bring.has_something() && app.model.restore.is_none();
-    let go = button::suggested(fl!("bring-go"))
-        .height(main_height())
-        .on_press_maybe(ready.then(|| msg(BringMsg::Go)));
+    let go = button::suggested(fl!("bring-go")).on_press_maybe(ready.then(|| msg(BringMsg::Go)));
     let last: Element<'a, Message> = if app.narrow() {
         column::with_capacity(2)
             .spacing(sp.space_xxs)
@@ -280,14 +279,12 @@ fn end<'a>(app: &'a App, bring: &'a Bring, brought: &'a Brought) -> Element<'a, 
         );
         all.push(
             button::suggested(fl!("bring-rest"))
-                .height(main_height())
                 .on_press(msg(BringMsg::Rest))
                 .into(),
         );
     } else {
         all.push(
             button::suggested(back_up)
-                .height(main_height())
                 .on_press(msg(BringMsg::BackUpHere))
                 .into(),
         );

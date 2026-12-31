@@ -7,10 +7,10 @@ use backups_import::Homes;
 use backups_plan::{Folders, Settings as Settings_, host, read_status};
 use cosmic_ext_canopus::engine::Engine;
 use cosmic_ext_canopus::files_menu::FilesMenu;
+use cosmic_ext_canopus::fl;
 use cosmic_ext_canopus::model::{Model, picked_target};
 use cosmic_ext_canopus::settings::Settings;
 use cosmic_ext_canopus::ui::{App, Flags};
-use cosmic_ext_canopus::{APP_NAME, clock, fl};
 
 const USAGE: &str = "usage: cosmic-ext-canopus [--past | --path FILE...]";
 
@@ -40,6 +40,7 @@ fn fixed_now() -> Option<Time> {
 }
 
 fn main() {
+    cosmic_ext_log::start("cosmic-ext-canopus", env!("CARGO_PKG_VERSION"));
     let Ok((paths, past)) = arguments() else {
         say!("{USAGE}");
         std::process::exit(2);
@@ -48,7 +49,7 @@ fn main() {
     backups_plan::clock::take_up();
     let home = absolute("HOME");
     let Some(dirs) = AppDirs::from_env() else {
-        say!("{} no home folder for {APP_NAME}'s own files", clock());
+        cosmic_ext_log::error!("no-home", "No home folder for Canopus's own files");
         std::process::exit(1);
     };
     // `BACKUPS_LIVE_ROOT`: where the backed up files are now, when that is not `/`.
@@ -71,8 +72,8 @@ fn main() {
     let folders = Folders::from_env();
     let (set, broken) = match folders.as_ref().map(|f| Settings_::load(&f.settings())) {
         Some(Ok(settings)) => (settings.and_then(|s| s.sets.into_iter().next()), false),
-        Some(Err(e)) => {
-            say!("{} {e}", clock());
+        Some(Err(_)) => {
+            cosmic_ext_log::error!("settings-unreadable", "The backup settings cannot be used");
             (None, true)
         }
         None => (None, false),
@@ -93,7 +94,7 @@ fn main() {
             .collect();
         match picked_target(&live, paths) {
             Some((path, folder)) => model.show_path(path, folder),
-            None => say!("{} {}", clock(), fl!("path-not-backed-up")),
+            None => say!("{}", fl!("path-not-backed-up")),
         }
     }
     let mut engine = Engine::new(dirs, live, data_home, Homes::from_env());
@@ -104,9 +105,14 @@ fn main() {
     {
         engine.step_delay = std::time::Duration::from_millis(ms);
     }
-    engine.log = absolute("XDG_STATE_HOME")
-        .or_else(|| absolute("HOME").map(|h| h.join(".local/state")))
-        .map(|state| state.join("cosmic-ext-canopus"));
+    // Earlier versions kept their own log of the readings here.
+    let state =
+        absolute("XDG_STATE_HOME").or_else(|| absolute("HOME").map(|h| h.join(".local/state")));
+    if let Some(state) = state {
+        for name in ["reading.log", "reading.log.1"] {
+            let _ = std::fs::remove_file(state.join("cosmic-ext-canopus").join(name));
+        }
+    }
     engine.folders = folders;
     engine.panel = true;
     engine.files_menu = FilesMenu::from_env();
@@ -123,8 +129,8 @@ fn main() {
             .min_width(360.0)
             .min_height(420.0),
     );
-    if let Err(e) = cosmic::app::run::<App>(settings, flags) {
-        say!("{} the window stopped: {e}", clock());
+    if cosmic::app::run::<App>(settings, flags).is_err() {
+        cosmic_ext_log::error!("window-failed", "The window stopped with an error");
         std::process::exit(1);
     }
 }

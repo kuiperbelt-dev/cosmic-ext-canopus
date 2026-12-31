@@ -235,6 +235,7 @@ class Computer:
             "PATH": os.environ["PATH"],
             "LANG": "C.UTF-8",
             "TZ": "UTC",
+            "KUIPERBELT_LOG": "stderr",
             "HOME": self.home,
             "XDG_CONFIG_HOME": f"{top}/app/config",
             "XDG_STATE_HOME": f"{top}/app/state",

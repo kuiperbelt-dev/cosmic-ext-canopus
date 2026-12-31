@@ -1,6 +1,6 @@
 [package]
 name = "cosmic-ext-canopus"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Past backups made with BorgBackup, for the COSMIC desktop"
@@ -15,6 +15,7 @@ path = "src/bin/applet.rs"
 members = [".", "crates/backups-core", "crates/backups-cli", "crates/backups-fixture", "crates/backups-plan", "crates/backups-make", "crates/backups-import", "crates/backups-restore", "crates/backups-browse", "crates/backups-depth"]
 
 [dependencies]
+cosmic-ext-log = { path = "vendor/cosmic-ext-parts/log" }
 backups-browse = { path = "crates/backups-browse" }
 backups-core = { path = "crates/backups-core" }
 backups-depth = { path = "crates/backups-depth" }

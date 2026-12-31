@@ -124,7 +124,7 @@ pub struct Overview {
     pub main: Option<Act>,
     /// A button that was pressed has not shown its work yet: the main button waits.
     pub busy: bool,
-    /// A link beside the main button.
+    /// A gray button beside the main button.
     pub link: Option<Act>,
     pub callouts: Vec<Callout>,
     /// The programs that back up elsewhere, each with the words of its row.
@@ -183,7 +183,7 @@ impl Model {
         use super::Screen::*;
         match self.screen {
             Overview => Some(Page::Overview),
-            Browse | Versions | Search => Some(Page::Past),
+            Browse | Versions | Search | Compare => Some(Page::Past),
             BackedUp => Some(Page::BackedUp),
             Starting | Setup | New | Bring => None,
         }

@@ -1,6 +1,5 @@
 //! Carries out the model's [`Effect`]s. Every call here may block, so each runs on a thread of its own.
 
-use backups_core::say;
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -11,20 +10,19 @@ use crate::model::AppsFound;
 use crate::thumbnail;
 use backups_core::exec::{clear_dead_folders, on_path, show_as_folders};
 use backups_core::{
-    AppDirs, ArchiveId, BackupPath, Cancel, Difference, Direction, Error, Fixed, Index, Kind,
-    LiveRoot, Location, NoPassphrase, PassphraseSource, Schedule, SeriesId, Session, Status,
+    AppDirs, ArchiveId, BackupPath, Between, Cancel, Difference, Direction, Error, Fixed, Index,
+    Kind, LiveRoot, Location, NoPassphrase, PassphraseSource, Schedule, SeriesId, Session, Status,
 };
 use backups_import::{Homes, Source, VortaKeyring};
 use backups_plan::apps;
-use backups_plan::{Folders, Keyring};
+use backups_plan::{Folders, Keyring, Mounts, Set};
 use backups_restore::{Choice, Request, Restorer, Target};
 use chrono::{DateTime, Local};
 
 use crate::files_menu::FilesMenu;
-use crate::log;
 use crate::model::{
     Auth, BringMsg, Content, Current, Effect, FolderView, FoundProfile, Library, Looked, Msg,
-    NotShown, RestoreMsg, Row, SearchHits, SetupMsg,
+    NotShown, RestoreMsg, Row, SearchHits, SetupMsg, To,
 };
 use crate::words::{Problem, ServerHelp};
 
@@ -70,8 +68,6 @@ pub struct Engine {
     pub panel: bool,
     /// The list of actions of COSMIC Files; `None` in tests, which must not reach the user's list.
     pub files_menu: Option<FilesMenu>,
-    /// The folder of the app's log; `None` writes none.
-    pub log: Option<PathBuf>,
     /// Ends the measurement under way when a newer one is asked for.
     pub(crate) measuring: std::sync::Mutex<Option<backups_core::Cancel>>,
     cleaned: OnceLock<usize>,
@@ -83,8 +79,24 @@ pub struct Engine {
     pub on_sessions: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
+/// The numbers of one reading, for the log.
+fn numbers(t: &backups_core::Tally) -> String {
+    format!(
+        "{:.1} s, {} holds, longest {:.2} s, {} waits of {:.1} s",
+        t.reading.as_secs_f64(),
+        t.holds,
+        t.longest.as_secs_f64(),
+        t.waits,
+        t.waited.as_secs_f64()
+    )
+}
+
 pub(crate) fn problem(error: Error) -> Problem {
-    say!("{} stopped: {}", crate::clock(), error.code());
+    cosmic_ext_log::warning!(
+        "operation-stopped",
+        "An operation stopped: {}",
+        error.code()
+    );
     Problem::from(&error)
 }
 
@@ -121,7 +133,6 @@ impl Engine {
             live,
             data_home,
             homes,
-            log: None,
             folders: None,
             panel: false,
             files_menu: None,
@@ -230,14 +241,6 @@ impl Engine {
             &self.env,
         )?;
         backups_browse::folder_at(&point, &self.index()?, archive, folder)
-    }
-
-    fn record(&self, line: &str) {
-        if let Some(folder) = &self.log
-            && let Err(e) = log::append(folder, line)
-        {
-            say!("{} log not written: {}", crate::clock(), e.kind());
-        }
     }
 
     /// Whether and why reading waits, and the numbers of the last reading.
@@ -368,7 +371,11 @@ impl Engine {
             }
             Effect::Save(settings) => {
                 if let Err(e) = settings.save(&self.dirs.data) {
-                    say!("{} settings not saved: {}", crate::clock(), e.kind());
+                    cosmic_ext_log::error!(
+                        "settings-save-failed",
+                        "The settings could not be saved: {:?}",
+                        e.kind()
+                    );
                 }
             }
             Effect::Library { ticket, series } => emit(Msg::Library {
@@ -387,24 +394,23 @@ impl Engine {
                         }
                     })
                 });
-                if let Ok(repo) = self.repo() {
-                    let outcome = match &result {
-                        Ok(u) => format!("{} read, {} failed", u.indexed, u.failed),
-                        Err(e) => e.code().to_string(),
-                    };
-                    let numbers = log::numbers(&repo.session.status().tally);
-                    self.record(&format!("reading: {outcome}, {numbers}"));
-                }
                 // A reading that was replaced says nothing.
                 if !cancel.is_canceled() {
                     match &result {
-                        Ok(u) => say!(
-                            "{} read {} backups, {} failed",
-                            crate::clock(),
-                            u.indexed,
-                            u.failed
-                        ),
-                        Err(_) => say!("{} reading stopped", crate::clock()),
+                        Ok(u) => {
+                            let tally = self.repo().map(|r| r.session.status().tally);
+                            cosmic_ext_log::debug!(
+                                "reading-done",
+                                "Reading done: read {} backups, {} failed{}",
+                                u.indexed,
+                                u.failed,
+                                tally.map_or_else(
+                                    |_| String::new(),
+                                    |t| format!(", {}", numbers(&t))
+                                )
+                            );
+                        }
+                        Err(_) => cosmic_ext_log::debug!("reading-stopped", "Reading stopped"),
                     }
                     emit(Msg::Updated(result.map_err(|e| Some(problem(e)))));
                 }
@@ -425,7 +431,11 @@ impl Engine {
                     .map(|r| r.entry.path.clone())
                     .collect();
                 if let Ok(view) = &result {
-                    say!("{} folder of {} entries", crate::clock(), view.rows.len());
+                    cosmic_ext_log::debug!(
+                        "folder-read",
+                        "Read a folder of {} entries",
+                        view.rows.len()
+                    );
                 }
                 emit(Msg::Folder {
                     ticket,
@@ -459,6 +469,23 @@ impl Engine {
                     ticket,
                     result: result.map_err(problem),
                 });
+            }
+            Effect::Compare {
+                ticket,
+                from,
+                to,
+                folder,
+                set,
+                cancel,
+            } => {
+                let result = self.compare(from, to, &folder, set.as_deref(), &cancel);
+                // One that was left says nothing.
+                if !cancel.is_canceled() {
+                    emit(Msg::Compared {
+                        ticket,
+                        result: result.map(Box::new).map_err(problem),
+                    });
+                }
             }
             Effect::Preview {
                 ticket,
@@ -527,9 +554,9 @@ impl Engine {
                 let started = std::time::Instant::now();
                 let result = self.bring(archive, home.as_ref(), &to, label, &cancel);
                 let items = result.as_ref().ok().and_then(|l| l.plan.as_ref());
-                say!(
-                    "{} old home looked at: {} to place, {} ms",
-                    crate::clock(),
+                cosmic_ext_log::debug!(
+                    "old-home",
+                    "Old home looked at: {} to place, {} ms",
                     items.map_or(0, |p| p.items.len()),
                     started.elapsed().as_millis()
                 );
@@ -702,6 +729,51 @@ impl Engine {
             earlier: index.step(archive, folder, Direction::Earlier)?,
             later: index.step(archive, folder, Direction::Later)?,
         })
+    }
+
+    fn compare(
+        &self,
+        from: ArchiveId,
+        to: To,
+        folder: &BackupPath,
+        set: Option<&Set>,
+        cancel: &Cancel,
+    ) -> Result<Between, Error> {
+        let index = self.index()?;
+        let began = std::time::Instant::now();
+        let result = match (to, set, &self.folders) {
+            (To::Backup(to), ..) => index.between(from, to, folder)?,
+            (To::Now, Some(set), Some(folders)) => {
+                let Some(mut since) = index.since(from, folder, &self.live, cancel)? else {
+                    return Ok(Between::NotRead);
+                };
+                let mut failed = None;
+                backups_plan::files_below(
+                    &set.skip,
+                    &folders.homes.home,
+                    &set.roots,
+                    &Mounts::read(),
+                    &self.live.path_of(folder),
+                    cancel,
+                    &mut |file, size| {
+                        if let Some(path) = self.live.backup_path(file)
+                            && let Err(e) = since.found(path, size)
+                        {
+                            failed = Some(e);
+                        }
+                    },
+                );
+                match failed {
+                    Some(e) => return Err(e),
+                    None if cancel.is_canceled() => return Err(Error::Canceled),
+                    None => Between::Changed(since.finish()?),
+                }
+            }
+            // Without rules for what a backup takes, the disk cannot be compared.
+            (To::Now, ..) => Between::OtherSeries,
+        };
+        cosmic_ext_log::debug!("compared", "Compared in {} ms", began.elapsed().as_millis());
+        Ok(result)
     }
 
     /// The rows of a folder, and whether the backup lacks it.

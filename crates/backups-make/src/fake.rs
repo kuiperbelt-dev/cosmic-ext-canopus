@@ -53,6 +53,8 @@ pub struct Fake {
     pub parts: u32,
     /// Called as `create` starts, for what happens while it runs.
     pub during_create: Option<Box<dyn FnMut()>>,
+    /// Called as `list` starts.
+    pub during_list: Option<Box<dyn FnMut()>>,
     /// Runs when `create` has told how far it is.
     pub after_progress: Option<Box<dyn FnMut()>>,
     /// The next `create` finds the disk full once it has read this many files.
@@ -82,6 +84,7 @@ impl Default for Fake {
             tested: 20,
             parts: 0,
             during_create: None,
+            during_list: None,
             after_progress: None,
             full_after: None,
             calls: Vec::new(),
@@ -208,6 +211,9 @@ impl Engine for Fake {
 
     fn list(&mut self, _: &Stop) -> Result<Vec<ArchiveInfo>> {
         self.call(Op::List)?;
+        if let Some(happens) = &mut self.during_list {
+            happens();
+        }
         Ok(self.archives.clone())
     }
 

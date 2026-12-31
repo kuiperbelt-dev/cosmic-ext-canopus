@@ -179,9 +179,9 @@ impl Scene {
             };
             format!("{:.1} / {:.1} / {:.1}", at(0.5), at(0.95), at(1.0))
         };
-        eprintln!(
-            "{} flight: {} frames, gap {} ms, work {} ms (median / 95% / longest), widest step {:.2}, {} back, {} shown twice, pictures {} kB",
-            crate::clock(),
+        cosmic_ext_log::debug!(
+            "flight",
+            "flight: {} frames, gap {} ms, work {} ms (median / 95% / longest), widest step {:.2}, {} back, {} shown twice, pictures {} kB",
             numbers.gaps.len() + 1,
             spread(numbers.gaps),
             spread(numbers.work),

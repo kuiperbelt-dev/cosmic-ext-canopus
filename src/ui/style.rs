@@ -28,6 +28,16 @@ pub fn caption<'a>(text: impl Into<std::borrow::Cow<'a, str>> + 'a) -> Element<'
         .into()
 }
 
+/// A second line, in small gray text, that loses its middle when there is no room.
+pub fn second_line<'a>(text: impl Into<std::borrow::Cow<'a, str>> + 'a) -> Element<'a, Message> {
+    use cosmic::iced::core::text::{Ellipsize, EllipsizeHeightLimit, Wrapping};
+    widget::text::caption(text)
+        .class(theme::Text::Custom(muted))
+        .wrapping(Wrapping::None)
+        .ellipsize(Ellipsize::Middle(EllipsizeHeightLimit::Lines(1)))
+        .into()
+}
+
 /// One line that loses its middle when there is no room.
 pub fn line<'a>(text: impl Into<std::borrow::Cow<'a, str>> + 'a) -> widget::Text<'a, Theme> {
     use cosmic::iced::core::text::{Ellipsize, EllipsizeHeightLimit, Wrapping};
@@ -45,8 +55,9 @@ pub enum Tone {
 
 /// A word or two on a tinted pill.
 pub fn badge<'a>(text: String, tone: Tone) -> Element<'a, Message> {
+    let sp = theme::spacing();
     widget::container(widget::text::caption(text))
-        .padding([2, 8])
+        .padding([sp.space_xxxs / 2, sp.space_xxs])
         .style(move |t: &Theme| {
             let cosmic = t.cosmic();
             let mut back: cosmic::iced::Color = match tone {
@@ -87,7 +98,7 @@ pub fn row_button<'a>(
     on_press: Message,
 ) -> Element<'a, Message> {
     let sp = theme::spacing();
-    widget::button::custom(content)
+    widget::button::custom(super::pieces::tall(content, sp.space_xxs))
         .class(theme::Button::ListItem(row_radius()))
         .selected(selected)
         .name(name)

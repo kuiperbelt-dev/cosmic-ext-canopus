@@ -65,6 +65,8 @@ CREATE TABLE version(id INTEGER PRIMARY KEY AUTOINCREMENT, series INTEGER NOT NU
                      attr INTEGER NOT NULL, flags INTEGER NOT NULL, size INTEGER NOT NULL, mtime INTEGER NOT NULL,
                      first INTEGER NOT NULL, last INTEGER NOT NULL, piece INTEGER, link INTEGER,
                      data BLOB);
+-- What asks for the versions of a path names this index: sqlite would rather take `version_first` or `version_last`, which
+-- have millions of rows to go through.
 CREATE INDEX version_path ON version(path, series);
 CREATE TABLE piece(id INTEGER PRIMARY KEY, chunks BLOB NOT NULL, start INTEGER NOT NULL, UNIQUE(chunks, start));
 -- The file lists of the oldest (side 0) and newest (side 1) indexed archive. chunk is NULL for the entries that lie
@@ -82,6 +84,12 @@ CREATE TABLE change(series INTEGER NOT NULL, folder INTEGER NOT NULL, n INTEGER 
 -- What a folder holds in the newest indexed archive.
 CREATE TABLE total(series INTEGER NOT NULL, folder INTEGER NOT NULL, bytes INTEGER NOT NULL, files INTEGER NOT NULL,
                    PRIMARY KEY(series, folder)) WITHOUT ROWID;
+";
+
+/// What an index may lack and get at its next opening, without being built again.
+const INDEXES: &str = "
+CREATE INDEX IF NOT EXISTS version_first ON version(series, first);
+CREATE INDEX IF NOT EXISTS version_last ON version(series, last);
 ";
 
 /// One entry of an archive on its way into the index.
@@ -257,6 +265,7 @@ impl Store {
             t.execute("INSERT INTO info VALUES('edition', ?)", [EDITION])?;
             t.commit()?;
         }
+        db.execute_batch(INDEXES)?;
         Ok(Some(Store {
             db,
             _lock: lock,

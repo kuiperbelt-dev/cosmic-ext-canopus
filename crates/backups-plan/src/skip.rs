@@ -8,7 +8,7 @@ use backups_import::Rule;
 use serde::{Deserialize, Serialize};
 
 use crate::Mounts;
-use crate::pattern::{except, matcher};
+use crate::pattern::{except, matcher, outside_programs};
 
 /// The common things that are left out, each with a switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -48,6 +48,7 @@ impl Group {
                 let mut out = folders(&[
                     ".cache",
                     ".npm/_cacache",
+                    ".npm/_npx",
                     ".cargo/registry",
                     ".gradle/caches",
                     ".m2/repository",
@@ -82,7 +83,7 @@ impl Group {
             ],
             // Folders tagged as caches and Python environments are left out by options of `create`.
             Group::BuildFolders => vec![
-                b"sh:**/node_modules".to_vec(),
+                outside_programs("node_modules", home),
                 b"sh:**/__pycache__".to_vec(),
             ],
             Group::Downloads => {

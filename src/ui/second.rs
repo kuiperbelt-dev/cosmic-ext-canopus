@@ -8,8 +8,7 @@ use cosmic::{Element, theme};
 
 use super::app::{App, Message};
 use super::pieces::{
-    ends, key_box, main_height, page, root_name, schedule_rows, title, told, warning_icon, working,
-    working_bar,
+    ends, key_box, page, root_name, schedule_rows, title, told, warning_icon, working, working_bar,
 };
 use super::style::{card, danger};
 use crate::fl;
@@ -285,12 +284,8 @@ pub fn view(app: &App) -> Element<'_, Message> {
         )));
     }
     content = content.push(
-        widget::container(
-            button::suggested(go)
-                .height(main_height())
-                .on_press_maybe(ready.then(|| msg(NewMsg::Start))),
-        )
-        .center_x(Length::Fill),
+        widget::container(button::suggested(go).on_press_maybe(ready.then(|| msg(NewMsg::Start))))
+            .center_x(Length::Fill),
     );
     // Under the button, which waits.
     if new.starting {

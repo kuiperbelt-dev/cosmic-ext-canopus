@@ -1,3 +1,9 @@
+cosmic-ext-canopus (0.2.0) unstable; urgency=medium
+
+  * What changed between two backups, and "Delete this backup…". See CHANGELOG.md.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Wed, 30 Dec 2026 23:00:00 -0500
+
 cosmic-ext-canopus (0.1.0) unstable; urgency=medium
 
   * First version. See CHANGELOG.md.
