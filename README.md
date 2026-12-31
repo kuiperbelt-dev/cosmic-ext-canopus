@@ -2,7 +2,7 @@
 
 # Canopus
 
-Encrypted, automatic backups of your files to a USB disk or a server. BorgBackup, which Linux users have trusted for years, does the work underneath. On top is an app that feels like Time Machine on the Mac.
+Encrypted, automatic backups of your files to a USB disk or a server. BorgBackup, which Linux users have trusted for years, does the work, and an app that feels like Time Machine makes it easy.
 
 [Manual](docs/MANUAL.md) · [kuiperbelt.dev/canopus](https://kuiperbelt.dev/canopus/) · [What's new](CHANGELOG.md)
 
