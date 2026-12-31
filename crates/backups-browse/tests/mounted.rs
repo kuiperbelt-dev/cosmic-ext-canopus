@@ -115,6 +115,14 @@ fn nothing_can_be_written() {
     }
 }
 
+struct Stops<'a>(&'a AtomicBool);
+
+impl Drop for Stops<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
 #[test]
 fn a_backup_runs_while_a_file_is_open_and_read() {
     let w = world();
@@ -128,6 +136,8 @@ fn a_backup_runs_while_a_file_is_open_and_read() {
     let before = m.backups().len();
     let stop = AtomicBool::new(false);
     std::thread::scope(|s| {
+        // Also when a backup fails: the scope waits for the reader, for good.
+        let _stops = Stops(&stop);
         s.spawn(|| {
             while !stop.load(Ordering::Relaxed) {
                 let mut file = File::open(&path).unwrap();
@@ -144,7 +154,6 @@ fn a_backup_runs_while_a_file_is_open_and_read() {
                 &format!("2027-03-12T1{n}:00:00"),
             );
         }
-        stop.store(true, Ordering::Relaxed);
     });
     // They show, and deleted ones go, with no window that reads them.
     wait_for("the new backups", || m.backups().len() == before + 4);
