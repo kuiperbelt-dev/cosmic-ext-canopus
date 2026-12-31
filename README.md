@@ -2,13 +2,13 @@
 
 # Canopus
 
-Your files, backed up by themselves to a USB disk or a server. When something is gone or changed, go back to how it was. If you know Time Machine from a Mac, it works much like that.
+Encrypted, automatic backups of your files to a USB disk or a server. BorgBackup, which Linux users have trusted for years, does the work underneath. On top is an app that feels like Time Machine on the Mac.
 
 [Manual](docs/MANUAL.md) · [kuiperbelt.dev/canopus](https://kuiperbelt.dev/canopus/) · [What's new](CHANGELOG.md)
 
 ![A folder as it was in an earlier backup, with the list of backup times](docs/images/past.png)
 
-Look through any folder as it was, see the earlier versions of a file, and put back what you pick. It is built on BorgBackup, so the backups are encrypted and each one only takes the room of what changed. The name is that of the second-brightest star, and of the Egyptian port that canopic jars are named after.
+Look through your folders as they were on any backup day, see the earlier versions of a file, and restore one file or all of them. Each backup only takes the room of what changed. The name is that of the second-brightest star, and of the Egyptian port that canopic jars are named after.
 
 ## Install
 

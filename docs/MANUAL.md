@@ -1,7 +1,7 @@
 # Canopus manual
 
-Canopus saves copies of your files on a disk, a server or a folder, by itself. Each backup keeps your folders as they
-were at that time, so you can go back to them and get files out again. It is built on BorgBackup.
+Canopus makes automatic backups of your files on a disk, a server or a folder, with BorgBackup. Each backup keeps your
+folders as they were at that time, and you can restore files from any of them.
 
 ## Contents
 

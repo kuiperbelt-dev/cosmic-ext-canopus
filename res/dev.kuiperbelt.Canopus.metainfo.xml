@@ -6,7 +6,7 @@
   <project_license>GPL-3.0-or-later</project_license>
 
   <name>Canopus</name>
-  <summary>Automatic backup of your files, and an easy way back</summary>
+  <summary>Easy, automatic backups, built on BorgBackup</summary>
 
   <developer id="io.github.prestonbrown">
     <name>Preston Brown</name>
@@ -14,12 +14,12 @@
 
   <description>
     <p>
-      Your files, backed up by themselves to a USB disk or a server. When something is gone or changed, go back to how
-      it was. If you know Time Machine from a Mac, it works much like that.
+      Encrypted, automatic backups of your files to a USB disk or a server. BorgBackup, which Linux users have
+      trusted for years, does the work underneath.
     </p>
     <p>
-      Look through any folder as it was, see the earlier versions of a file, and put back what you pick. It is built on
-      BorgBackup, so the backups are encrypted and each one only takes the room of what changed.
+      Look through your folders as they were on any backup day, see the earlier versions of a file, and restore one
+      file or all of them. Each backup only takes the room of what changed.
     </p>
     <ul>
       <li>Backups every hour, day or week, or when you ask</li>
