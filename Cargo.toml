@@ -1,6 +1,6 @@
 [package]
 name = "cosmic-ext-canopus"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Past backups made with BorgBackup, for the COSMIC desktop"
@@ -23,7 +23,7 @@ backups-import = { path = "crates/backups-import" }
 backups-plan = { path = "crates/backups-plan" }
 backups-restore = { path = "crates/backups-restore" }
 # Menus, drawer, search box and empty page, the same in every app, and the move to the new app ID.
-cosmic-ext-parts = { path = "vendor/cosmic-ext-parts" }
+cosmic-ext-parts = { path = "vendor/cosmic-ext-parts", features = ["a11y"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 serde = { version = "1", features = ["derive"] }
 open = "5"

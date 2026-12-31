@@ -123,6 +123,7 @@ fn main() {
         model,
         fixed_now: fixed.is_some(),
     };
+    cosmic_ext_parts::motion::follow_preference();
     let size = cosmic::iced::Size::new(1100.0, 720.0);
     let settings = cosmic::app::Settings::default().size(size).size_limits(
         cosmic::iced::Limits::NONE

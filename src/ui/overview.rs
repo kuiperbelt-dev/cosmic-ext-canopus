@@ -1,8 +1,11 @@
 //! The Overview: how the backups are doing, and what needs the user.
 
+use std::time::Instant;
+
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{self, button, column, row, settings};
 use cosmic::{Element, Theme, theme};
+use cosmic_ext_parts::motion::{self, CheckLook, Done};
 
 use super::app::{App, Message};
 use super::pieces::{
@@ -53,10 +56,22 @@ const PERCENT: f32 = 44.0;
 /// The width of the names in `Details`.
 const NAMES: f32 = 120.0;
 
-fn mood_icon<'a>(mood: Mood) -> Element<'a, Message> {
+/// The large sign. The green check of `Mood::Fine` draws itself from `finished`, and otherwise stands drawn.
+fn mood_icon<'a>(mood: Mood, finished: Option<Instant>) -> Element<'a, Message> {
     let named = |name| widget::icon::from_name(name).size(32).icon();
     let icon = match mood {
-        Mood::Fine => named("emblem-ok-symbolic"),
+        Mood::Fine => {
+            let t = theme::active();
+            let cosmic = t.cosmic();
+            let look = CheckLook {
+                ring: cosmic.success_color().into(),
+                fill: cosmic.success_color().into(),
+                mark: cosmic.success.on.into(),
+                ring_width: 2.0,
+            };
+            let done = finished.map_or(Done::Long, Done::Now);
+            return motion::check(32.0, look, Some(done));
+        }
         Mood::Running => {
             widget::icon(widget::icon::from_svg_bytes(RUNNING).symbolic(true)).size(32)
         }
@@ -66,10 +81,9 @@ fn mood_icon<'a>(mood: Mood) -> Element<'a, Message> {
     icon.class(theme::Svg::Custom(std::rc::Rc::new(move |t: &Theme| {
         let cosmic = t.cosmic();
         let color = match mood {
-            Mood::Fine => cosmic.success_color(),
             Mood::Running => cosmic.accent_color(),
             Mood::NeedsYou => cosmic.destructive_color(),
-            Mood::Paused => cosmic.background(false).component.on,
+            _ => cosmic.background(false).component.on,
         };
         cosmic::iced::widget::svg::Style {
             color: Some(color.into()),
@@ -257,7 +271,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let top = row::with_capacity(3)
         .spacing(sp.space_s)
         .align_y(Alignment::Center)
-        .push(mood_icon(overview.mood))
+        .push(mood_icon(overview.mood, app.finished))
         .push(facts);
     let hero: Element<'_, Message> = if narrow {
         column::with_capacity(2)

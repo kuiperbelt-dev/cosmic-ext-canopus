@@ -1,3 +1,10 @@
+cosmic-ext-canopus (0.2.1) unstable; urgency=medium
+
+  * The large sign on the Overview draws its green check when a backup
+    finishes.
+
+ -- Preston Brown <7024735+prestonbrown@users.noreply.github.com>  Thu, 31 Dec 2026 12:45:56 -0500
+
 cosmic-ext-canopus (0.2.0) unstable; urgency=medium
 
   * What changed between two backups, and "Delete this backup".

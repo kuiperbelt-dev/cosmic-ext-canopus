@@ -1,5 +1,9 @@
 # Canopus changelog
 
+## 0.2.1 (2026-12-31)
+
+- The large sign on the Overview draws its green check when a backup finishes.
+
 ## 0.2.0 (2026-12-30)
 
 - What changed: the files that were added, changed or deleted between two backups, largest first.

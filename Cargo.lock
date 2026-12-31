@@ -1141,7 +1141,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-canopus"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "backups-browse",
  "backups-core",
@@ -1186,7 +1186,10 @@ name = "cosmic-ext-parts"
 version = "0.1.0"
 dependencies = [
  "cosmic-ext-new-id",
+ "iced_accessibility",
  "libcosmic",
+ "zbus 6.3.0",
+ "zruntime",
 ]
 
 [[package]]

@@ -22,6 +22,7 @@ use crate::engine::Engine;
 use crate::keys::{self, Command};
 use crate::model::*;
 use crate::places::{self, Picked};
+use crate::summary::Mood;
 use crate::{fl, ui};
 use cosmic_ext_parts::feedback::feedback_link;
 use cosmic_ext_parts::menus::Menus;
@@ -147,6 +148,10 @@ pub struct App {
     /// A program's own words about a trouble are shown.
     pub detail_open: bool,
     last_click: Option<(usize, Instant)>,
+    /// When a backup last finished with the window open: the Overview's check draws itself from then.
+    pub(super) finished: Option<Instant>,
+    /// The start of the newest good backup as of when no run was on screen. A run that ends with another one made it.
+    good_at_rest: Option<backups_core::Time>,
     pub window_width: f32,
     pub window_height: f32,
     pub choice_menu: Option<ChoiceMenu>,
@@ -270,6 +275,13 @@ impl Application for App {
             .map(|(command, bind)| (bind, MenuAction(command)))
             .collect();
         let (menus, menu_actions) = Menus::new("backups-menu");
+        let good_at_rest = flags
+            .model
+            .backups
+            .status
+            .last_good
+            .as_ref()
+            .map(|g| g.time);
         let mut app = App {
             core,
             model: flags.model,
@@ -288,6 +300,8 @@ impl Application for App {
             timeline_open: false,
             detail_open: false,
             last_click: None,
+            finished: None,
+            good_at_rest,
             window_width: 1100.0,
             window_height: 720.0,
             choice_menu: None,
@@ -428,6 +442,20 @@ impl Application for App {
 }
 
 impl App {
+    /// After a new status: whether a run has just ended with a backup made and nothing wrong. A run that was stopped
+    /// leaves the newest backup as it was.
+    fn note_finished(&mut self, before: Mood) {
+        let mood = self.model.overview().mood;
+        if mood == Mood::Running {
+            return;
+        }
+        let good = self.model.backups.status.last_good.as_ref().map(|g| g.time);
+        if before == Mood::Running && mood == Mood::Fine && good != self.good_at_rest {
+            self.finished = Some(Instant::now());
+        }
+        self.good_at_rest = good;
+    }
+
     fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Depth(msg) => self.depth_message(msg),
@@ -475,7 +503,12 @@ impl App {
                 if matches!(msg, Msg::Restore(_) | Msg::Compare(_)) {
                     self.choice_menu = None;
                 }
+                let before = matches!(msg, Msg::Backups(BackupsMsg::Status { .. }))
+                    .then(|| self.model.overview().mood);
                 let effects = self.model.update(msg);
+                if let Some(before) = before {
+                    self.note_finished(before);
+                }
                 let dialog = !asked && self.model.restore.is_some();
                 if submitted
                     || dialog

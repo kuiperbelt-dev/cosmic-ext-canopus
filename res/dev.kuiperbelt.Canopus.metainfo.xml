@@ -87,6 +87,13 @@
   </provides>
 
   <releases>
+    <release version="0.2.1" date="2026-12-31">
+      <description>
+        <ul>
+          <li>The large sign on the Overview draws its green check when a backup finishes</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-30">
       <description>
         <p>See what changed between two backups, and delete a single backup. Past backups open quickly with millions of files, and installed programs are backed up whole.</p>
