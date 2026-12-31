@@ -872,6 +872,8 @@ def case_full(c):
     c.run()
     same(c.status()["trouble"]["what"], "DiskFull", "status")
     same(c.history()[-1]["code"], "full", "history")
+    # `borg check` itself writes the repository's config, and there may be no byte left.
+    resize(disk, used + 110_000)
     c.check_repository()
     same(c.ours(), first, "backups after the disk was full")
     c.compare(first[-1], old)
