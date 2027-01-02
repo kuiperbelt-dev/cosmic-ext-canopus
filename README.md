@@ -8,7 +8,7 @@ Encrypted, automatic backups of your files to a USB disk or a server. BorgBackup
 
 ![A folder as it was in an earlier backup, with the list of backup times](https://raw.githubusercontent.com/kuiperbelt-dev/cosmic-ext-canopus/main/docs/images/past.png)
 
-Look through your folders as they were on any backup day, see the earlier versions of a file, and restore one file or all of them. Each backup only takes the room of what changed.
+Look through your folders as they were on any backup day, see the earlier versions of a file and what changed between two backups, and restore one file or all of them. Each backup only takes the room of what changed.
 
 ## Install
 
@@ -39,7 +39,7 @@ To install without the package source, download the `.deb` from the [releases pa
 
 Plug in a USB disk and open Canopus. Pick the disk, check what will be backed up, and save the recovery key somewhere that is not this computer: if the computer is lost, only that key opens the backups. Then click **Start the first backup**.
 
-After that it goes on by itself, every hour unless you choose otherwise.
+After that it goes on by itself, every hour unless you choose otherwise. **Show in the panel**, in the settings, adds a panel icon with the last and next backup.
 
 | Key | Does |
 |---|---|
